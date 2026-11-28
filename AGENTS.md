@@ -8,7 +8,7 @@ This file is the single entry point for AI coding agents. Keep it concise (<= 10
 - `docs/domain/` — `glossary.md` (ubiquitous language), `capabilities.md`, `models.md` (invariants & state machines)
 - `docs/adr/` — Architecture Decision Records (`001`, `002`)
 - `specs/README.md` — Spec-Driven Development (`spec.md` + `plan.md` + `tasks.md`)
-- `contracts/sql/001_initial_schema.sql` — 13 core PostgreSQL tables
+- `contracts/sql/` — PostgreSQL DDL schema migrations (added via SDD specs)
 - `ops/` — `catalog.yaml`, `observability.md`, `runbooks/materialization-failure.md`
 - `backend/` — Go multi-module workspace (`modules/`, `infra/`, `apps/`, `tests/`)
 - `frontend/` — TypeScript + Vite skeleton (UI framework TBD)

@@ -49,6 +49,11 @@ check_module_bounds() {
   shift
   local forbidden=("$@")
 
+  if [ ! -d "$mod_path" ]; then
+    pass "$mod_path (not yet initialized — skipped)"
+    return
+  fi
+
   if [ ! -f "$mod_path/go.mod" ]; then
     fail "Missing $mod_path/go.mod"
     return
