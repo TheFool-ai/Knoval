@@ -3,6 +3,7 @@ kind: SystemCatalog
 metadata:
   name: knova
   phase: phase-1
+  deployment: docker-compose
   description: Scenario-driven knowledge compilation system
 
 components:
@@ -13,7 +14,7 @@ components:
     responsibility: Synchronous HTTP API, workspace/draft/changeset control plane
     dependencies:
       - postgresql
-      - object-storage
+      - redis
       - otel-collector
 
   - id: knova-worker
@@ -23,9 +24,7 @@ components:
     responsibility: Async compile DAG execution, impact following, dual-channel materialization
     dependencies:
       - postgresql
-      - object-storage
-      - search-source-index
-      - search-derived-index
+      - redis
       - llm-router
       - otel-collector
 
@@ -41,22 +40,32 @@ middleware:
   - id: postgresql
     kind: database
     version: "16+"
-    role: Logical source of truth (13 core tables, ACID ChangeSet transactions)
+    driver: "pgx/v5 + sqlc + goose"
+    role: Logical source of truth (ACID ChangeSet transactions)
+
+  - id: redis
+    kind: cache
+    version: "7+"
+    driver: "go-redis/v9 (single-level; memory adapter for unit tests)"
+    role: Shared cache, idempotency keys, and distributed locks
 
   - id: object-storage
     kind: blob-store
+    status: deferred
     compatible: S3 / MinIO
-    role: Raw uploaded source documents and large binary payloads
+    role: Raw uploaded source documents (to be enabled when document ingestion starts)
 
   - id: search-source-index
     kind: search-engine
+    status: deferred
     channel: source
     role: Physical full-text & regex index exclusively for verbatim source anchors
 
   - id: search-derived-index
     kind: search-engine
+    status: deferred
     channel: derived
-    role: Physical index exclusively for published derived artifacts (fact/entity/tree/graph/timeline/wiki/sop)
+    role: Physical index exclusively for published derived artifacts
 
   - id: llm-router
     kind: model-gateway
