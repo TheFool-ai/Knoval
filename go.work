@@ -1,0 +1,12 @@
+go 1.23
+
+use (
+	./backend/modules/agent
+	./backend/modules/workspace
+	./backend/modules/asset
+	./backend/modules/compile
+	./backend/infra
+	./backend/apps/api
+	./backend/apps/worker
+	./backend/tests
+)

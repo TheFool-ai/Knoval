@@ -1,0 +1,67 @@
+apiVersion: knova.ops/v1
+kind: SystemCatalog
+metadata:
+  name: knova
+  phase: phase-1
+  description: Scenario-driven knowledge compilation system
+
+components:
+  - id: knova-api
+    type: service
+    language: go
+    entrypoint: backend/apps/api/cmd/api
+    responsibility: Synchronous HTTP API, workspace/draft/changeset control plane
+    dependencies:
+      - postgresql
+      - object-storage
+      - otel-collector
+
+  - id: knova-worker
+    type: worker
+    language: go
+    entrypoint: backend/apps/worker/cmd/worker
+    responsibility: Async compile DAG execution, impact following, dual-channel materialization
+    dependencies:
+      - postgresql
+      - object-storage
+      - search-source-index
+      - search-derived-index
+      - llm-router
+      - otel-collector
+
+  - id: knova-frontend
+    type: webapp
+    language: typescript
+    entrypoint: frontend
+    responsibility: Workspace authoring, interactive agent edit sessions, diff & publish review UI
+    dependencies:
+      - knova-api
+
+middleware:
+  - id: postgresql
+    kind: database
+    version: "16+"
+    role: Logical source of truth (13 core tables, ACID ChangeSet transactions)
+
+  - id: object-storage
+    kind: blob-store
+    compatible: S3 / MinIO
+    role: Raw uploaded source documents and large binary payloads
+
+  - id: search-source-index
+    kind: search-engine
+    channel: source
+    role: Physical full-text & regex index exclusively for verbatim source anchors
+
+  - id: search-derived-index
+    kind: search-engine
+    channel: derived
+    role: Physical index exclusively for published derived artifacts (fact/entity/tree/graph/timeline/wiki/sop)
+
+  - id: llm-router
+    kind: model-gateway
+    role: Routed LLM inference backend consumed by modules/agent
+
+  - id: otel-collector
+    kind: telemetry
+    role: Distributed tracing and core metrics ingestion
