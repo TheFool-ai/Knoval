@@ -8,44 +8,37 @@ Knova 是一个**场景驱动的知识编译系统（Scenario-Driven Knowledge C
 
 ```mermaid
 flowchart TB
-    FE["Frontend (TS + Vite)"] --> API["apps/api (Sync API Assembly)"]
-    API --> WS["modules/workspace"]
-    API --> ASSET["modules/asset (Version Kernel)"]
-    API --> COMPILE["modules/compile (Forms + Planner/Compiler/Editor)"]
-    API --> AGENT["modules/agent (Session + EventLog + Tools + DAG)"]
-    API --> INFRA["infra (DB + ObjectStore + Dual Search + Telemetry)"]
+    FE["Frontend (TS + Vite)"] --> APP["backend/app (main.go + http/ + orchestrator/ + worker/)"]
+    APP -->|"api/ only"| WS["modules/workspace (api/ + internal/{model,service,repo})"]
+    APP -->|"api/ only"| ASSET["modules/asset (Version Kernel)"]
+    APP -->|"api/ only"| COMPILE["modules/compile (Forms + Planner/Compiler/Editor)"]
+    APP -->|"api/ only"| AGENT["modules/agent (Session + EventLog + Tools + DAG)"]
+    APP --> INFRA["backend/infra (Config + Logging + PG + Redis)"]
 
-    WORKER["apps/worker (Async Compile & Materialize)"] --> WS
-    WORKER --> ASSET
-    WORKER --> COMPILE
-    WORKER --> AGENT
-    WORKER --> INFRA
-
+    WS -->|"internal/repo only"| INFRA
+    ASSET -->|"internal/repo only"| INFRA
     COMPILE --> WS
     COMPILE --> ASSET
     COMPILE --> AGENT
-    INFRA -.->|"asset interfaces only"| ASSET
 
-    INFRA --> PG[("PostgreSQL (Logical Versions)")]
-    INFRA --> OBJ[("Object Storage (Source Docs)")]
-    INFRA --> SRCIDX[("Source Index (Verbatim Channel)")]
-    INFRA --> DERIDX[("Derived Index (Compiled Channel)")]
+    INFRA --> PG[("PostgreSQL 16+ (Logical Source of Truth)")]
+    INFRA --> REDIS[("Redis 7 (Shared Cache)")]
 ```
 
-## 3. 后端 Go Module 依赖边界
+## 3. 后端 Go Module 依赖边界与模块内分层
 
-每个业务模块遵循标准 Go 布局：模块根目录暴露契约与接口，实现封装于 `internal/`，由 Go 编译器与 `scripts/check-arch.sh` 双重强制隔离。
+- **默认单体运行，按需拆进程**：`backend/app/main.go` 为唯一程序入口，默认单体运行，后续可通过启动参数切分 `api` / `worker` 独立容器（同镜像部署）。
+- **业务模块高内聚 + 物理封装**：每个业务模块仅通过 `api/` 对外暴露能力，`model/`（实体目录）、`service/`（领域逻辑）、`repo/`（模块内仓储层）全部封装在 `internal/` 下，由 Go 编译器与 `scripts/check-arch.sh` 双重强制隔离；严禁跨模块 SQL 直接 JOIN 其他模块的表。
 
 | Go Module | 职责 | 允许依赖 | 禁止依赖 |
 |---|---|---|---|
-| `knova/backend/modules/agent` | Agent 底座（会话、事件日志、工具注册、模型路由、任务 DAG） | 无 | `workspace`, `asset`, `compile`, `infra` |
-| `knova/backend/modules/workspace` | 空间（领域目标、边界、样例问题、场景画像、影响跟随策略） | 无 | `agent`, `asset`, `compile`, `infra` |
-| `knova/backend/modules/asset` | 资产内核（版本、清单、草稿、变更集、血缘、意图约束、注册表与插件接口） | 无 | `agent`, `workspace`, `compile`, `infra` |
-| `knova/backend/modules/compile` | 编译/加工（8 种纵向形态插件 + 编排/影响跟随 + planner/compiler/editor） | `workspace`, `asset`, `agent` | `infra` |
-| `knova/backend/infra` | 关系库、对象存储、双通道索引、物化调度、链路追踪 | `asset`（仅公开接口） | `compile`, `workspace`, `agent` |
-| `knova/backend/apps/api` | 同步 HTTP API 装配入口 | 全部模块 + `infra` | — |
-| `knova/backend/apps/worker` | 异步编译与物化 Worker 装配入口 | 全部模块 + `infra` | — |
-| `knova/backend/tests` | 跨模块集成测试（`//go:build integration`） | 全部模块 + `infra` | — |
+| `knova/backend/modules/agent` | Agent 底座（会话、事件日志、工具注册、模型路由、任务 DAG） | `infra` | `workspace`, `asset`, `compile`, `app` |
+| `knova/backend/modules/workspace` | 空间与自生长场景画像（`api/` + `internal/{model,service,repo}`） | `infra` | `agent`, `asset`, `compile`, `app` |
+| `knova/backend/modules/asset` | 资产内核（版本、清单、草稿、变更集、血缘、意图约束、插件接口） | `infra` | `agent`, `workspace`, `compile`, `app` |
+| `knova/backend/modules/compile` | 编译/加工（8 种纵向形态插件 + 编排/影响跟随 + planner/compiler/editor） | `workspace`, `asset`, `agent`, `infra` | `app` |
+| `knova/backend/infra` | 纯技术底座（Viper 配置、slog 日志、PostgreSQL、Redis、链路追踪） | `asset`（仅 `api/` 接口） | `compile`, `workspace`, `agent`, `app` |
+| `knova/backend/app` | 单入口装配（`main.go`）+ 对外接口层（`http/`）+ 应用编排层（`orchestrator/`） | 全部模块（仅 `api/`）+ `infra` | `modules/*/internal` |
+| `knova/backend/tests` | 跨模块集成测试（`//go:build integration`） | 全部模块（仅 `api/`）+ `infra` | `modules/*/internal` |
 
 ## 4. 知识形态插件体系（`modules/compile/forms/`）
 

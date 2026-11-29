@@ -6,7 +6,6 @@ use (
 	./backend/modules/asset
 	./backend/modules/compile
 	./backend/infra
-	./backend/apps/api
-	./backend/apps/worker
+	./backend/app
 	./backend/tests
 )

@@ -58,3 +58,11 @@ stateDiagram-v2
     active --> published: Included in Committed ChangeSet
     active --> discarded: Discard() / BaseVersion Superseded
 ```
+
+
+## 空间生命周期
+
+- 创建 `Workspace` 时以 `active` 状态与空 `Profile` 原子落库。
+- 归档将 `active` 转为 `archived`，恢复将 `archived` 转为 `active`。重复归档或恢复为幂等操作。
+- `archived` 空间仍可查询。改名和画像修改必须在同一事务内读取并校验当前状态。
+- `Profile` 的局部更新只修改显式传入的字段，空字符串用于清空字段。

@@ -1,0 +1,25 @@
+server:
+  addr: ":8080"
+  read_timeout: "10s"
+  write_timeout: "30s"
+  shutdown_timeout: "10s"
+  gin_mode: "debug"
+
+log:
+  level: "info"
+  format: "json"
+
+database:
+  dsn: "postgres://knova:knova_dev@localhost:5432/knova?sslmode=disable"
+  max_conns: 20
+  min_conns: 2
+  max_conn_lifetime: "30m"
+  auto_migrate: true
+  migrations_dir: "contracts/sql"
+
+cache:
+  driver: "redis" # redis | memory
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+  default_ttl: "10m"

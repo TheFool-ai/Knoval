@@ -7,25 +7,15 @@ metadata:
   description: Scenario-driven knowledge compilation system
 
 components:
-  - id: knova-api
+  - id: knova-app
     type: service
     language: go
-    entrypoint: backend/apps/api/cmd/api
-    responsibility: Synchronous HTTP API, workspace/draft/changeset control plane
+    entrypoint: backend/app/main.go
+    modes: ["all", "api", "worker"]
+    responsibility: Single-binary modular monolith (default all-in-one; supports splitting api and worker containers via startup mode)
     dependencies:
       - postgresql
       - redis
-      - otel-collector
-
-  - id: knova-worker
-    type: worker
-    language: go
-    entrypoint: backend/apps/worker/cmd/worker
-    responsibility: Async compile DAG execution, impact following, dual-channel materialization
-    dependencies:
-      - postgresql
-      - redis
-      - llm-router
       - otel-collector
 
   - id: knova-frontend
@@ -34,7 +24,7 @@ components:
     entrypoint: frontend
     responsibility: Workspace authoring, interactive agent edit sessions, diff & publish review UI
     dependencies:
-      - knova-api
+      - knova-app
 
 middleware:
   - id: postgresql

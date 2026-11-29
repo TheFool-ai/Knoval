@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: knova-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${KNOVA_DB_USER:-knova}
+      POSTGRES_PASSWORD: ${KNOVA_DB_PASSWORD:-knova_dev}
+      POSTGRES_DB: ${KNOVA_DB_NAME:-knova}
+    ports:
+      - "${KNOVA_DB_PORT:-5432}:5432"
+    volumes:
+      - knova_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KNOVA_DB_USER:-knova} -d ${KNOVA_DB_NAME:-knova}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: knova-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${KNOVA_REDIS_PORT:-6379}:6379"
+    volumes:
+      - knova_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  knova_pg_data:
+  knova_redis_data:

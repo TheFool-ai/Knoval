@@ -10,22 +10,21 @@ This file is the single entry point for AI coding agents. Keep it concise (<= 10
 - `specs/README.md` — Spec-Driven Development (`spec.md` + `plan.md` + `tasks.md`)
 - `contracts/sql/` — PostgreSQL DDL schema migrations (added via SDD specs)
 - `ops/` — `catalog.yaml`, `observability.md`, `runbooks/materialization-failure.md`
-- `backend/` — Go multi-module workspace (`modules/`, `infra/`, `apps/`, `tests/`)
+- `backend/` — Go multi-module workspace (`app/`, `modules/`, `infra/`, `tests/`)
 - `frontend/` — TypeScript + Vite skeleton (UI framework TBD)
 
 ## 2. Hard Module Dependency Redlines (Enforced by `scripts/check-arch.sh`)
-Every business module puts public contracts at module root and hides implementations in `internal/`. No `src/` directory in Go modules.
+Every business module exposes its public facade under `api/` and hides `model/`, `service/`, and `repo/` under `internal/`. No `src/` directory in Go modules. Cross-module SQL joins across another module's tables are forbidden.
 
 | Go Module | Allowed Internal Deps | Forbidden Internal Deps |
 |---|---|---|
-| `knova/backend/modules/agent` | none | `workspace`, `asset`, `compile`, `infra` |
-| `knova/backend/modules/workspace` | none | `agent`, `asset`, `compile`, `infra` |
-| `knova/backend/modules/asset` | none | `agent`, `workspace`, `compile`, `infra` |
-| `knova/backend/modules/compile` | `workspace`, `asset`, `agent` | `infra` |
-| `knova/backend/infra` | `asset` (interfaces only) | `compile`, `workspace` |
-| `knova/backend/apps/api` | all modules + `infra` | — |
-| `knova/backend/apps/worker` | all modules + `infra` | — |
-| `knova/backend/tests` | all modules + `infra` | — |
+| `knova/backend/modules/agent` | `infra` | `workspace`, `asset`, `compile`, `app` |
+| `knova/backend/modules/workspace` | `infra` | `agent`, `asset`, `compile`, `app` |
+| `knova/backend/modules/asset` | `infra` | `agent`, `workspace`, `compile`, `app` |
+| `knova/backend/modules/compile` | `workspace`, `asset`, `agent`, `infra` | `app` |
+| `knova/backend/infra` | `asset` (`api/` only) | `compile`, `workspace`, `agent`, `app` |
+| `knova/backend/app` | all modules (`api/` only) + `infra` | `modules/*/internal` |
+| `knova/backend/tests` | all modules (`api/` only) + `infra` | `modules/*/internal` |
 
 ## 3. Core Domain Invariants (Never Violate)
 1. **Immutable `ItemRevision`**: Addressed by normalized content hash; never mutated in place.
