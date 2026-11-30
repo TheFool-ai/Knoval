@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Knova Mechanical Architecture Boundary Gate
+# Knova Mechanical Architecture & Capability Anti-Drift Gate
 # Verifies:
 # 1. AGENTS.md stays within the 100-line ceiling
 # 2. No src/ directory inside backend modules
 # 3. go.mod require dependencies and Go imports stay within allowed module boundaries
-# 4. Business modules' internal/service/ does not import low-level DB/Redis/HTTP drivers
-# 5. External modules (infra/app/tests) never import modules/*/internal
-# 6. backend/tests files declare //go:build integration
-# 7. go.work lists all 7 backend Go modules
+# 4. Business modules' internal/model/ stays pure (no third-party/infra imports, no DB/HTTP struct tags)
+# 5. Business modules' internal/service/ does not import low-level DB/Redis/HTTP drivers
+# 6. Business modules' api/ facades do not leak raw third-party drivers (pgxpool/gin/go-redis)
+# 7. External modules (infra/app/tests) never import modules/*/internal
+# 8. backend/tests files declare //go:build integration
+# 9. go.work lists all 7 backend Go modules
+# 10. Living Capability Tree (capabilities.yaml <-> capabilities.md <-> router routes <-> SQL table isolation)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -103,7 +106,21 @@ check_module_bounds "backend/infra" \
   "knova/backend/modules/agent" \
   "knova/backend/app"
 
-# 4. Verify internal/service/ inside modules does not import DB/Redis/Gin drivers
+# 4. Verify internal/model/ stays pure domain (no third-party/infra imports, no DB/HTTP struct tags)
+for model_dir in backend/modules/*/internal/model; do
+  [ -d "$model_dir" ] || continue
+  while IFS= read -r gofile; do
+    [ -z "$gofile" ] && continue
+    if grep -Eq "\"(github\.com/|knova/backend/infra)" "$gofile"; then
+      fail "$gofile in internal/model must not import third-party or infra packages"
+    fi
+    if grep -Eq '`[^`]*(json|db|gorm|binding):"' "$gofile"; then
+      fail "$gofile in internal/model must not carry serialization/DB/HTTP struct tags"
+    fi
+  done < <(find "$model_dir" -type f -name '*.go')
+done
+
+# 5. Verify internal/service/ inside modules does not import DB/Redis/Gin drivers
 for svc_dir in backend/modules/*/internal/service; do
   [ -d "$svc_dir" ] || continue
   while IFS= read -r gofile; do
@@ -114,7 +131,18 @@ for svc_dir in backend/modules/*/internal/service; do
   done < <(find "$svc_dir" -type f -name '*.go')
 done
 
-# 5. Verify infra/app/tests never import modules/*/internal
+# 6. Verify modules/*/api/ facades do not leak raw third-party drivers
+for api_dir in backend/modules/*/api; do
+  [ -d "$api_dir" ] || continue
+  while IFS= read -r gofile; do
+    [ -z "$gofile" ] && continue
+    if grep -Eq "\"(github\.com/jackc/pgx|github\.com/redis/go-redis|github\.com/gin-gonic/gin)" "$gofile"; then
+      fail "$gofile in module api/ facade must not import raw third-party DB/Redis/HTTP drivers"
+    fi
+  done < <(find "$api_dir" -type f -name '*.go')
+done
+
+# 7. Verify infra/app/tests never import modules/*/internal
 for dir in backend/infra backend/app backend/tests; do
   [ -d "$dir" ] || continue
   while IFS= read -r gofile; do
@@ -125,7 +153,7 @@ for dir in backend/infra backend/app backend/tests; do
   done < <(find "$dir" -type f -name '*.go')
 done
 
-# 6. Verify all backend/tests files have //go:build integration
+# 8. Verify all backend/tests files have //go:build integration
 if [ -d "backend/tests" ]; then
   while IFS= read -r gofile; do
     [ -z "$gofile" ] && continue
@@ -135,7 +163,7 @@ if [ -d "backend/tests" ]; then
   done < <(find "backend/tests" -type f -name '*_test.go')
 fi
 
-# 7. Verify go.work references all 7 modules
+# 9. Verify go.work references all 7 modules
 for mod in \
   "./backend/modules/agent" \
   "./backend/modules/workspace" \
@@ -149,9 +177,20 @@ for mod in \
   fi
 done
 
+# 10. Verify Living Product Capability Tree & cross-module SQL table isolation
+if [ -f "scripts/check-capabilities.py" ] && [ -f "docs/domain/capabilities.yaml" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    if ! python3 scripts/check-capabilities.py --check-rendered; then
+      ERRORS=$((ERRORS + 1))
+    fi
+  else
+    fail "python3 is required to validate docs/domain/capabilities.yaml"
+  fi
+fi
+
 if [ "$ERRORS" -gt 0 ]; then
   echo "Architecture check FAILED with ${ERRORS} violation(s)." >&2
   exit 1
 fi
 
-pass "All module dependency boundaries and structural gates passed"
+pass "All module dependency boundaries, layer purity, and capability tree gates passed"

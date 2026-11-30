@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Knova Pre-Push Architecture & Capability Anti-Drift Gate
+# Runs automatically before every `git push` once hooks are enabled (`make install-hooks`).
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+echo "[PRE-PUSH] Running Knova architecture & capability anti-drift gate..."
+bash scripts/check-arch.sh
+echo "[PRE-PUSH] Gate passed. Proceeding with git push."

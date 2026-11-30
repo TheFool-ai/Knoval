@@ -1,4 +1,4 @@
-.PHONY: check-arch fmt test test-integration build
+.PHONY: check-arch sync-capabilities install-hooks fmt test test-integration build
 
 GO ?= go
 MODULES := \
@@ -12,6 +12,12 @@ MODULES := \
 
 check-arch:
 	@bash scripts/check-arch.sh
+
+sync-capabilities:
+	@python3 scripts/check-capabilities.py --render
+
+install-hooks:
+	@bash scripts/install-hooks.sh
 
 fmt:
 	@for mod in $(MODULES); do \

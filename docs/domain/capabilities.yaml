@@ -1,0 +1,335 @@
+# Knova Living Product Capability Tree (Single Source of Truth)
+# Verified and rendered into docs/domain/capabilities.md by scripts/check-capabilities.py.
+# Status enum: planned | spec_ready | implemented | verified | reserved_phase2
+
+version: 1
+product: Knova
+
+domains:
+  - id: workspace
+    name: 空间域 (Workspace)
+    phase: phase-1
+    owner_module: backend/modules/workspace
+    owned_tables:
+      - workspaces
+      - workspace_profiles
+    groups:
+      - id: ws-lifecycle
+        name: 空间生命周期管理
+        capabilities:
+          - id: CAP-WS-01
+            name: 创建空间并同事务初始化空白画像
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/spec.md
+            routes:
+              - "POST /api/v1/workspaces"
+            facade:
+              - "api.Service.Create"
+            tables:
+              - workspaces
+              - workspace_profiles
+            code_paths:
+              - backend/modules/workspace/api/workspace.go
+              - backend/modules/workspace/internal/service/service.go
+              - backend/modules/workspace/internal/repo/repo.go
+              - backend/app/http/workspace_handler.go
+            depends_on:
+              - CAP-INFRA-DB
+
+          - id: CAP-WS-02
+            name: 查询空间详情与列表（默认过滤 active、支持 status=all/archived）
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/spec.md
+            routes:
+              - "GET /api/v1/workspaces"
+              - "GET /api/v1/workspaces/:workspace_id"
+            facade:
+              - "api.Service.List"
+              - "api.Service.Get"
+            tables:
+              - workspaces
+              - workspace_profiles
+            code_paths:
+              - backend/modules/workspace/internal/repo/repo.go
+              - backend/modules/workspace/internal/repo/cache.go
+              - backend/app/http/workspace_handler.go
+            depends_on:
+              - CAP-WS-01
+              - CAP-INFRA-CACHE
+
+          - id: CAP-WS-03
+            name: 空间重命名、归档只读保护与取消归档恢复
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/spec.md
+            routes:
+              - "PATCH /api/v1/workspaces/:workspace_id"
+              - "POST /api/v1/workspaces/:workspace_id/archive"
+              - "POST /api/v1/workspaces/:workspace_id/restore"
+            facade:
+              - "api.Service.Rename"
+              - "api.Service.Archive"
+              - "api.Service.Restore"
+            tables:
+              - workspaces
+            code_paths:
+              - backend/modules/workspace/internal/service/service.go
+              - backend/modules/workspace/internal/repo/repo.go
+              - backend/app/http/workspace_handler.go
+            depends_on:
+              - CAP-WS-01
+              - CAP-INFRA-CACHE
+
+      - id: ws-profile
+        name: 自生长场景画像与样例问题
+        capabilities:
+          - id: CAP-WS-04
+            name: 场景画像四槽位局部增量生长（Objective/Audience/Scope/Redlines）
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/spec.md
+            routes:
+              - "PATCH /api/v1/workspaces/:workspace_id/profile"
+            facade:
+              - "api.Service.UpdateProfile"
+            tables:
+              - workspace_profiles
+              - workspaces
+            code_paths:
+              - backend/modules/workspace/internal/model/profile.go
+              - backend/modules/workspace/internal/service/service.go
+              - backend/modules/workspace/internal/repo/repo.go
+              - backend/app/http/workspace_handler.go
+            depends_on:
+              - CAP-WS-01
+              - CAP-INFRA-CACHE
+
+          - id: CAP-WS-05
+            name: 样例问题管理（驱动画像生成，预留评测升级钩子）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-WS-01
+
+          - id: CAP-WS-06
+            name: 空间治理策略（下游影响策略与默认确认开关配置）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-WS-01
+
+  - id: asset
+    name: 资产内核域 (Asset Version Kernel)
+    phase: phase-1
+    owner_module: backend/modules/asset
+    owned_tables: []
+    groups:
+      - id: asset-kernel
+        name: 通用不可变版本内核
+        capabilities:
+          - id: CAP-ASSET-01
+            name: 不可变 ItemRevision 内容寻址与分层 Manifest
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-INFRA-DB
+
+          - id: CAP-ASSET-02
+            name: Draft 草稿覆盖层与 BaseVersionID 并发冲突检测
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-01
+
+          - id: CAP-ASSET-03
+            name: 原子 ChangeSet 发布与非破坏性回滚（retracted 防回潮）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-02
+
+          - id: CAP-ASSET-04
+            name: 固定条目血缘追踪与反向影响分析
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-01
+
+          - id: CAP-ASSET-05
+            name: 版本化意图约束（IntentConstraint）与确认开关门控
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-03
+
+          - id: CAP-ASSET-06
+            name: 形态插件注册表（TypeAdapter / Materializer / PublishGate 契约）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-01
+
+  - id: compile
+    name: 编译与加工域 (Compile & Forms)
+    phase: phase-1
+    owner_module: backend/modules/compile
+    owned_tables: []
+    groups:
+      - id: compile-forms
+        name: 纵向知识形态插件
+        capabilities:
+          - id: CAP-COMPILE-01
+            name: 基础形态插件（anchor / fact / entity）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-06
+
+          - id: CAP-COMPILE-02
+            name: 组合形态插件（tree / graph / timeline / wiki / sop）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-COMPILE-01
+
+      - id: compile-orchestration
+        name: 规划、编排与影响跟随
+        capabilities:
+          - id: CAP-COMPILE-03
+            name: 场景画像自动生长与编译 DAG 编排
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-WS-04
+              - CAP-AGENT-01
+              - CAP-COMPILE-01
+
+          - id: CAP-COMPILE-04
+            name: 上游发布后沿血缘执行下游影响策略
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-04
+              - CAP-WS-06
+
+  - id: agent
+    name: Agent 执行底座域 (Agent Runtime)
+    phase: phase-1
+    owner_module: backend/modules/agent
+    owned_tables: []
+    groups:
+      - id: agent-core
+        name: 纯机制 Agent 运行时
+        capabilities:
+          - id: CAP-AGENT-01
+            name: 会话生命周期、事件日志、工具注册、模型路由与任务 DAG
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-INFRA-DB
+
+  - id: infra
+    name: 基础设施底座域 (Infra & Platform)
+    phase: phase-1
+    owner_module: backend/infra
+    owned_tables: []
+    groups:
+      - id: infra-core
+        name: 运行时、数据与缓存底座
+        capabilities:
+          - id: CAP-INFRA-RUNTIME
+            name: Viper 配置加载、slog 结构化日志、TraceContext 与健康检查
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/plan.md
+            routes:
+              - "GET /healthz"
+            code_paths:
+              - backend/infra/config/config.go
+              - backend/infra/logging/logger.go
+              - backend/app/http/router.go
+              - backend/app/main.go
+
+          - id: CAP-INFRA-DB
+            name: PostgreSQL 16 连接池、嵌套 Savepoint TxManager 与 goose 迁移
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/plan.md
+            code_paths:
+              - backend/infra/db/postgres/pool.go
+              - backend/infra/db/postgres/tx.go
+              - backend/infra/db/postgres/migrate.go
+
+          - id: CAP-INFRA-CACHE
+            name: 统一 Cache 适配器接口（Redis 7 / Memory 单测实现）
+            phase: phase-1
+            status: implemented
+            spec: specs/workspace-management/plan.md
+            code_paths:
+              - backend/infra/cache/cache.go
+              - backend/infra/cache/redis/redis.go
+              - backend/infra/cache/memory/memory.go
+
+          - id: CAP-INFRA-STORAGE
+            name: 对象存储适配器（S3 / MinIO，文档入库阶段启用）
+            phase: phase-1
+            status: planned
+
+          - id: CAP-INFRA-SEARCH
+            name: 双通道隔离检索引擎与增量物化调度（source / derived）
+            phase: phase-1
+            status: planned
+            depends_on:
+              - CAP-ASSET-06
+
+  - id: eval
+    name: 评测与质量门禁域 (Phase 2 Reserved)
+    phase: phase-2
+    owner_module: reserved
+    owned_tables: []
+    groups:
+      - id: eval-reserved
+        name: 发布前回归评测
+        capabilities:
+          - id: CAP-EVAL-01
+            name: PublishGate 检查链与样例问题升级回归评测集
+            phase: phase-2
+            status: reserved_phase2
+            depends_on:
+              - CAP-WS-05
+              - CAP-ASSET-06
+
+  - id: consumption
+    name: 消费出口域 (Phase 2 Reserved)
+    phase: phase-2
+    owner_module: reserved
+    owned_tables: []
+    groups:
+      - id: consumption-reserved
+        name: 只读物化检索出口
+        capabilities:
+          - id: CAP-CONSUME-01
+            name: 只读已发布物化态检索与时间点视图绑定
+            phase: phase-2
+            status: reserved_phase2
+            depends_on:
+              - CAP-INFRA-SEARCH
+              - CAP-ASSET-03
+
+  - id: reflow
+    name: 消费回流域 (Phase 2 Reserved)
+    phase: phase-2
+    owner_module: reserved
+    owned_tables: []
+    groups:
+      - id: reflow-reserved
+        name: 出口反馈闭环
+        capabilities:
+          - id: CAP-REFLOW-01
+            name: 消费出口日志与纠错回流至待处理区
+            phase: phase-2
+            status: reserved_phase2
+            depends_on:
+              - CAP-CONSUME-01

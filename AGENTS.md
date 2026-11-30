@@ -5,7 +5,7 @@ This file is the single entry point for AI coding agents. Keep it concise (<= 10
 
 ## 1. Repository Map
 - `docs/architecture.md` — System architecture, module boundaries, Phase 2 reserved hooks
-- `docs/domain/` — `glossary.md` (ubiquitous language), `capabilities.md`, `models.md` (invariants & state machines)
+- `docs/domain/` — `glossary.md` (ubiquitous language), `capabilities.yaml` + auto-rendered `capabilities.md` (living capability tree), `models.md` (invariants & state machines)
 - `docs/adr/` — Architecture Decision Records (`001`, `002`)
 - `specs/README.md` — Spec-Driven Development (`spec.md` + `plan.md` + `tasks.md`)
 - `contracts/sql/` — PostgreSQL DDL schema migrations (added via SDD specs)
@@ -36,17 +36,20 @@ Every business module exposes its public facade under `api/` and hides `model/`,
 7. **Dual-Channel Isolation**: Logical versions live in RDBMS; physical search indexes store only current published state with `source` and `derived` channels physically isolated.
 8. **Version Kernel Neutrality**: `modules/asset` never branches on specific form types; new forms plug in via `TypeAdapter` + `Materializer` under `modules/compile/forms/`.
 
-## 4. Change Discipline
+## 4. Change Discipline & Post-Change Architecture Review
 - New features or schema/contract changes MUST start with a spec under `specs/<feature>/` (`spec.md`, `plan.md`, `tasks.md`).
-- Update `docs/domain/glossary.md` and `docs/domain/models.md` whenever introducing or changing domain terms or state transitions.
+- Update `docs/domain/glossary.md`, `docs/domain/models.md`, and `docs/domain/capabilities.yaml` (then run `make sync-capabilities`) on any domain, route, or table change.
+- **Mandatory Post-Change Architecture Review**: Before every push/PR, verify: (1) single-module ownership of concepts & tables, (2) clean `api/` facade with zero leaked DB IDs or third-party drivers, (3) cross-module orchestration lives in `app/orchestrator` or `compile`, (4) cache invalidation aligns with transaction commit, (5) `bash scripts/check-arch.sh` passes.
 - Cross-module tests go exclusively in `backend/tests` with `//go:build integration`.
-- Never bypass `scripts/check-arch.sh` or move internal packages to root just to satisfy an import.
+- Never bypass `scripts/check-arch.sh`, `.githooks/pre-push`, or move internal packages to root just to satisfy an import.
 
 ## 5. Verification Commands
 ```bash
-make check-arch        # Mechanical verification of go.mod & Go imports against dependency matrix
+make install-hooks     # Enable mandatory pre-push architecture & capability gate
+make sync-capabilities # Re-render docs/domain/capabilities.md from capabilities.yaml
+make check-arch        # Verify module matrix, layer purity, SQL isolation & capability tree
 make fmt               # Format all Go modules
 make test              # Run unit tests across all backend modules
 make test-integration  # Run cross-module integration tests (//go:build integration)
-make build             # Compile api and worker binaries
+make build             # Compile single-binary knova entrypoint
 ```

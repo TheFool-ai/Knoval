@@ -1,0 +1,94 @@
+name: Knova Architecture Anti-Drift & CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main", "feat/**"]
+
+jobs:
+  arch-and-capabilities:
+    name: Architecture Boundary & Capability Tree Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Run Architecture, Layer Purity, SQL Isolation & Capability Tree Gate
+        run: bash scripts/check-arch.sh
+
+  backend-unit-and-build:
+    name: Go Unit Tests & Build
+    needs: arch-and-capabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.23
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Verify Go modules & run unit tests
+        run: |
+          for mod in backend/infra backend/modules/workspace backend/app; do
+            echo "=== Testing $mod ==="
+            (cd "$mod" && go mod tidy && go test -race ./...)
+          done
+
+      - name: Build single-binary knova entrypoint
+        run: |
+          (cd backend/app && go build -o ../../bin/knova .)
+
+  backend-integration:
+    name: Go Integration Tests (PostgreSQL 16 + Redis 7)
+    needs: arch-and-capabilities
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: knova
+          POSTGRES_PASSWORD: knova_ci
+          POSTGRES_DB: knova_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U knova -d knova_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.23
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Run cross-module integration tests
+        env:
+          KNOVA_TEST_DATABASE_DSN: postgres://knova:knova_ci@localhost:5432/knova_test?sslmode=disable
+        run: |
+          (cd backend/tests && go mod tidy && go test -race -tags=integration ./...)
