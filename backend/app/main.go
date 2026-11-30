@@ -86,7 +86,7 @@ func run(ctx context.Context, mode string) error {
 	cancelStartup()
 
 	txs := postgres.NewTxManager(pool)
-	workspaces := orchestrator.NewWorkspace(api.NewService(pool, txs, store, cfg.Cache.DefaultTTL))
+	workspaces := orchestrator.NewWorkspace(api.NewService(txs, store, cfg.Cache.DefaultTTL))
 	if mode == "worker" {
 		logger.InfoContext(ctx, "Knova worker mode ready")
 		<-ctx.Done()

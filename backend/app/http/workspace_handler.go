@@ -31,8 +31,17 @@ func (h workspaceHandler) list(c *gin.Context) {
 	limit, limitErr := strconv.ParseInt(c.DefaultQuery("limit", "20"), 10, 32)
 	offset, offsetErr := strconv.ParseInt(c.DefaultQuery("offset", "0"), 10, 32)
 	status := api.Status(c.Query("status"))
-	if limitErr != nil || offsetErr != nil || limit <= 0 || offset < 0 ||
-		(status != "" && status != api.StatusActive && status != api.StatusArchived) {
+	if limitErr != nil || offsetErr != nil || limit <= 0 || offset < 0 {
+		h.writeError(c, api.ErrInvalidList)
+		return
+	}
+	switch status {
+	case "":
+		status = api.StatusActive
+	case "all":
+		status = ""
+	case api.StatusActive, api.StatusArchived:
+	default:
 		h.writeError(c, api.ErrInvalidList)
 		return
 	}

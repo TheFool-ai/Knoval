@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"knova/backend/infra/db/postgres"
 	"knova/backend/modules/workspace/internal/model"
@@ -17,18 +16,17 @@ import (
 )
 
 type Repository struct {
-	pool *pgxpool.Pool
-	txs  *postgres.TxManager
+	txs *postgres.TxManager
 }
 
 var _ service.Repository = (*Repository)(nil)
 
-func New(pool *pgxpool.Pool, txs *postgres.TxManager) *Repository {
-	return &Repository{pool: pool, txs: txs}
+func New(txs *postgres.TxManager) *Repository {
+	return &Repository{txs: txs}
 }
 
 func (r *Repository) queries(ctx context.Context) *sqlcgen.Queries {
-	return sqlcgen.New(postgres.FromContext(ctx, r.pool))
+	return sqlcgen.New(r.txs.DB(ctx))
 }
 
 func (r *Repository) Create(ctx context.Context, w model.Workspace) (model.Workspace, error) {
@@ -72,7 +70,7 @@ func (r *Repository) Load(ctx context.Context, id string, onRead func(model.Work
 	err := r.txs.WithinTx(ctx, func(ctx context.Context) error {
 		const lock = "SELECT workspace_id FROM workspaces WHERE workspace_id = $1 FOR SHARE"
 		var lockedID string
-		if err := postgres.FromContext(ctx, r.pool).QueryRow(ctx, lock, id).Scan(&lockedID); err != nil {
+		if err := r.txs.DB(ctx).QueryRow(ctx, lock, id).Scan(&lockedID); err != nil {
 			return queryError("lock workspace for reading", err)
 		}
 		var err error
@@ -117,7 +115,7 @@ func (r *Repository) Update(ctx context.Context, id string, change func(*model.W
 		// Serialize changes to both tables on the aggregate root.
 		const lock = "SELECT workspace_id FROM workspaces WHERE workspace_id = $1 FOR UPDATE"
 		var lockedID string
-		if err := postgres.FromContext(ctx, r.pool).QueryRow(ctx, lock, id).Scan(&lockedID); err != nil {
+		if err := r.txs.DB(ctx).QueryRow(ctx, lock, id).Scan(&lockedID); err != nil {
 			return queryError("lock workspace", err)
 		}
 		current, err := r.get(ctx, lockedID)

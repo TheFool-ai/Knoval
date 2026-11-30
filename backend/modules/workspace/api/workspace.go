@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"knova/backend/infra/cache"
 	"knova/backend/infra/db/postgres"
 	"knova/backend/modules/workspace/internal/model"
@@ -25,8 +23,8 @@ type Service interface {
 
 type facade struct{ service *service.Service }
 
-func NewService(pool *pgxpool.Pool, txMgr *postgres.TxManager, cache cache.Cache, cacheTTL time.Duration) Service {
-	return &facade{service.New(repo.New(pool, txMgr), repo.NewCache(cache, cacheTTL, txMgr), &service.TimeOrderedIDs{})}
+func NewService(txMgr *postgres.TxManager, cache cache.Cache, cacheTTL time.Duration) Service {
+	return &facade{service.New(repo.New(txMgr), repo.NewCache(cache, cacheTTL, txMgr), &service.TimeOrderedIDs{})}
 }
 
 func (f *facade) Create(ctx context.Context, input CreateInput) (Workspace, error) {

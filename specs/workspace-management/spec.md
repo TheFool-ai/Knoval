@@ -44,12 +44,14 @@ Workspace (Aggregate Root)
 |---|---|---|---|
 | `GET /healthz` | 健康检查 | — | `200 OK` |
 | `POST /api/v1/workspaces` | 创建空间 | `{"name": "..."}` | `201 Created` |
-| `GET /api/v1/workspaces` | 空间列表 | `?status=active&limit=20&offset=0` | `200 OK` |
+| `GET /api/v1/workspaces` | 空间列表 | `?status=active&limit=20&offset=0` | `200 OK` / `400` |
 | `GET /api/v1/workspaces/:workspace_id` | 空间详情（含 Profile） | — | `200 OK` / `404` |
 | `PATCH /api/v1/workspaces/:workspace_id` | 更新空间（改名） | `{"name": "..."}` | `200 OK` / `400` / `404` / `409` |
 | `PATCH /api/v1/workspaces/:workspace_id/profile` | 局部更新画像 | `{"objective"?: "...", "audience"?: "...", "scope"?: "...", "redlines"?: "..."}` | `200 OK` / `400` / `404` / `409` |
 | `POST /api/v1/workspaces/:workspace_id/archive` | 归档空间 | — | `200 OK` / `404` |
 | `POST /api/v1/workspaces/:workspace_id/restore` | 恢复归档空间 | — | `200 OK` / `404` |
+
+空间列表的 `status` 查询参数省略或为空时默认为 `active`，仅返回活跃空间。`status=archived` 仅返回归档空间，`status=all` 返回所有状态的空间。其他值返回 `400 Bad Request`。
 
 ## 5. 验收标准
 - 通过 `bash scripts/check-arch.sh` 全部模块红线校验。

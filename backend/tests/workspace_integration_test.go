@@ -32,7 +32,7 @@ func TestWorkspacePersistence(t *testing.T) {
 	}
 	store := memory.New()
 	txs := postgres.NewTxManager(pool)
-	svc := api.NewService(pool, txs, store, time.Minute)
+	svc := api.NewService(txs, store, time.Minute)
 
 	w, err := svc.Create(ctx, api.CreateInput{Name: " First "})
 	if err != nil || w.Name != "First" || w.Status != api.StatusActive || w.Profile != (api.Profile{}) {

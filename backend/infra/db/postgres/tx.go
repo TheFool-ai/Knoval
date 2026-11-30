@@ -47,11 +47,16 @@ func (m *TxManager) transaction(ctx context.Context) *transaction {
 
 func NewTxManager(pool *pgxpool.Pool) *TxManager { return &TxManager{pool: pool} }
 
-func FromContext(ctx context.Context, pool *pgxpool.Pool) DBTX {
-	if state, ok := ctx.Value(txKey{pool}).(*transaction); ok {
+// DB returns the current transaction for this pool, or the pool itself.
+func (m *TxManager) DB(ctx context.Context) DBTX {
+	if state := m.transaction(ctx); state != nil {
 		return state.tx
 	}
-	return pool
+	return m.pool
+}
+
+func FromContext(ctx context.Context, pool *pgxpool.Pool) DBTX {
+	return (&TxManager{pool: pool}).DB(ctx)
 }
 
 // WithinTx runs fn in a transaction, using a savepoint when the pool already has a transaction in ctx.

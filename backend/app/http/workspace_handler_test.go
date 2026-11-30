@@ -134,3 +134,43 @@ func TestWorkspaceRoutes(t *testing.T) {
 		t.Fatalf("panic recovery: %d %s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestListWorkspacesStatus(t *testing.T) {
+	tests := []struct {
+		name       string
+		query      string
+		wantCode   int
+		wantFilter api.Status
+	}{
+		{"omitted", "", http.StatusOK, api.StatusActive},
+		{"empty", "?status=", http.StatusOK, api.StatusActive},
+		{"active", "?status=active", http.StatusOK, api.StatusActive},
+		{"all", "?status=all", http.StatusOK, ""},
+		{"archived", "?status=archived", http.StatusOK, api.StatusArchived},
+		{"unknown", "?status=unknown", http.StatusBadRequest, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeWorkspaces{}
+			router := NewRouter(fake, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces"+tc.query, nil)
+			resp := httptest.NewRecorder()
+			router.ServeHTTP(resp, req)
+
+			if resp.Code != tc.wantCode {
+				t.Fatalf("got HTTP %d, want %d: %s", resp.Code, tc.wantCode, resp.Body.String())
+			}
+			if tc.wantCode == http.StatusBadRequest {
+				var body errorResponse
+				if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || body.Error != api.ErrInvalidList.Error() {
+					t.Fatalf("got response %s, want error %q", resp.Body.String(), api.ErrInvalidList.Error())
+				}
+				return
+			}
+			want := api.ListInput{Status: tc.wantFilter, Limit: 20}
+			if fake.list != want {
+				t.Fatalf("got list input %+v, want %+v", fake.list, want)
+			}
+		})
+	}
+}
