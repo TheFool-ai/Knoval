@@ -8,6 +8,7 @@
 - [ ] **层内解耦**：`internal/model/` 无第三方依赖与序列化/DB 标签；`internal/service/` 不直接引入 DB/Redis/HTTP 驱动。
 - [ ] **编排归位**：跨模块协同逻辑位于 `backend/app/orchestrator/`（或 `compile`），平级基础模块零耦合。
 - [ ] **能力树同步**：已更新 `docs/domain/capabilities.yaml` 并运行 `make sync-capabilities`，本地 `bash scripts/check-arch.sh` 全部通过。
+- [ ] **API 流程图**：每个新增/变更的对外 HTTP 接口均已在 `docs/api/<domain>.md` 补充或更新 Mermaid 流程图。
 
 ## 验证记录 (Verification)
 - [ ] `bash scripts/check-arch.sh`

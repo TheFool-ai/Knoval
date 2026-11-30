@@ -6,6 +6,7 @@ This file is the single entry point for AI coding agents. Keep it concise (<= 10
 ## 1. Repository Map
 - `docs/architecture.md` — System architecture, module boundaries, Phase 2 reserved hooks
 - `docs/domain/` — `glossary.md` (ubiquitous language), `capabilities.yaml` + auto-rendered `capabilities.md` (living capability tree), `models.md` (invariants & state machines)
+- `docs/api/` — Per-endpoint Mermaid flowcharts for every external HTTP API (enforced by `check-arch.sh`)
 - `docs/adr/` — Architecture Decision Records (`001`, `002`)
 - `specs/README.md` — Spec-Driven Development (`spec.md` + `plan.md` + `tasks.md`)
 - `contracts/sql/` — PostgreSQL DDL schema migrations (added via SDD specs)

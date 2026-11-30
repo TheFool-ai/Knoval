@@ -146,6 +146,21 @@ def validate_and_collect(data: dict) -> tuple[list[str], dict]:
                 f"Capability route {route!r} in capabilities.yaml is not registered in {ROUTER_PATH.relative_to(ROOT)}"
             )
 
+    # Check that every registered external HTTP route has a Mermaid flowchart under docs/api/*.md
+    api_docs_dir = ROOT / "docs/api"
+    api_docs_text = ""
+    if api_docs_dir.is_dir():
+        api_docs_text = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted(api_docs_dir.glob("*.md"))
+        )
+    for route in sorted(router_routes):
+        if f"`{route}`" not in api_docs_text:
+            errors.append(
+                f"External API route {route!r} is missing a flowchart section (`{route}`) in docs/api/*.md"
+            )
+    if router_routes and "```mermaid" not in api_docs_text:
+        errors.append("docs/api/*.md must contain Mermaid flowcharts for external API routes")
+
     # Check cross-module SQL table isolation inside backend/modules/*/internal/repo
     modules_dir = ROOT / "backend/modules"
     if modules_dir.is_dir():
