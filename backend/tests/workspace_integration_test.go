@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"knova/backend/infra/cache"
@@ -39,7 +40,16 @@ func TestWorkspacePersistence(t *testing.T) {
 		t.Fatalf("create: %+v, %v", w, err)
 	}
 	id := w.WorkspaceID
-	if _, err := svc.Create(ctx, api.CreateInput{Name: "First"}); err != nil {
+	const countProfiles = "SELECT count(*) FROM workspace_profiles WHERE workspace_id = $1"
+	var profiles int
+	if err := pool.QueryRow(ctx, countProfiles, id).Scan(&profiles); err != nil || profiles != 0 {
+		t.Fatalf("profile rows after create: %d, %v", profiles, err)
+	}
+	if items, err := svc.List(ctx, api.ListInput{}); err != nil || len(items) != 1 || items[0] != w {
+		t.Fatalf("list before profile creation: %+v, %v", items, err)
+	}
+	withoutProfile, err := svc.Create(ctx, api.CreateInput{Name: "First"})
+	if err != nil {
 		t.Fatalf("duplicate name: %v", err)
 	}
 	if got, err := svc.Get(ctx, id); err != nil || got != w {
@@ -51,8 +61,11 @@ func TestWorkspacePersistence(t *testing.T) {
 	}
 	objective, audience, empty := "Objective", "Audience", ""
 	if patched, err := svc.UpdateProfile(ctx, id, api.UpdateProfileInput{Objective: &objective, Audience: &audience}); err != nil ||
-		patched.Profile.Objective != objective || !patched.UpdatedAt.After(w.UpdatedAt) {
+		patched.Profile != (api.Profile{Objective: objective, Audience: audience}) || !patched.UpdatedAt.After(w.UpdatedAt) {
 		t.Fatalf("patch: %+v, %v", patched, err)
+	}
+	if err := pool.QueryRow(ctx, countProfiles, id).Scan(&profiles); err != nil || profiles != 1 {
+		t.Fatalf("profile rows after first patch: %d, %v", profiles, err)
 	}
 	if _, err := store.Get(ctx, key); !errors.Is(err, cache.ErrMiss) {
 		t.Fatalf("patch did not evict cached detail: %v", err)
@@ -116,16 +129,22 @@ func TestWorkspacePersistence(t *testing.T) {
 		t.Fatalf("outer commit did not evict cached detail: %v", err)
 	}
 
-	// Force the second insert to fail without changing existing rows.
-	if _, err := pool.Exec(ctx, "ALTER TABLE workspace_profiles ADD CHECK (objective <> '') NOT VALID"); err != nil {
+	// Reject the first profile upsert after the workspace timestamp has been touched.
+	if _, err := pool.Exec(ctx, "ALTER TABLE workspace_profiles ADD CONSTRAINT test_objective_required CHECK (objective <> '') NOT VALID"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, api.CreateInput{Name: "Must roll back"}); err == nil {
-		t.Fatal("expected the profile insert to fail")
+	_, err = svc.UpdateProfile(ctx, withoutProfile.WorkspaceID, api.UpdateProfileInput{Audience: &audience})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "test_objective_required" {
+		t.Fatalf("expected profile check constraint violation, got %v", err)
 	}
-	var masters int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM workspaces WHERE name = $1", "Must roll back").Scan(&masters); err != nil || masters != 0 {
-		t.Fatalf("orphaned workspace rows: %d, %v", masters, err)
+	var updatedAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT updated_at FROM workspaces WHERE workspace_id = $1", withoutProfile.WorkspaceID).Scan(&updatedAt); err != nil ||
+		!updatedAt.Equal(withoutProfile.UpdatedAt) {
+		t.Fatalf("workspace timestamp after rollback: got %v, want %v, error %v", updatedAt, withoutProfile.UpdatedAt, err)
+	}
+	if err := pool.QueryRow(ctx, countProfiles, withoutProfile.WorkspaceID).Scan(&profiles); err != nil || profiles != 0 {
+		t.Fatalf("profile rows after rollback: %d, %v", profiles, err)
 	}
 }
 

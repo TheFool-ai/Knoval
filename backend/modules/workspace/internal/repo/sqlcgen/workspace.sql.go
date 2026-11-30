@@ -44,48 +44,6 @@ func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams
 	return item, err
 }
 
-const insertWorkspaceProfile = `-- name: InsertWorkspaceProfile :one
-INSERT INTO workspace_profiles (
-    workspace_id,
-    objective,
-    audience,
-    scope,
-    redlines,
-    created_at,
-    updated_at
-) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
-)
-RETURNING workspace_id, objective, audience, scope, redlines, created_at, updated_at
-`
-
-type InsertWorkspaceProfileParams struct {
-	WorkspaceID string
-	Objective   string
-	Audience    string
-	Scope       string
-	Redlines    string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-}
-
-type InsertWorkspaceProfileRow struct {
-	WorkspaceID string
-	Objective   string
-	Audience    string
-	Scope       string
-	Redlines    string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) InsertWorkspaceProfile(ctx context.Context, arg InsertWorkspaceProfileParams) (InsertWorkspaceProfileRow, error) {
-	row := q.db.QueryRow(ctx, insertWorkspaceProfile, arg.WorkspaceID, arg.Objective, arg.Audience, arg.Scope, arg.Redlines, arg.CreatedAt, arg.UpdatedAt)
-	var item InsertWorkspaceProfileRow
-	err := row.Scan(&item.WorkspaceID, &item.Objective, &item.Audience, &item.Scope, &item.Redlines, &item.CreatedAt, &item.UpdatedAt)
-	return item, err
-}
-
 const getWorkspaceWithProfile = `-- name: GetWorkspaceWithProfile :one
 SELECT
     w.workspace_id,
@@ -93,12 +51,12 @@ SELECT
     w.status,
     w.created_at,
     w.updated_at,
-    p.objective,
-    p.audience,
-    p.scope,
-    p.redlines
+    COALESCE(p.objective, '') AS objective,
+    COALESCE(p.audience, '') AS audience,
+    COALESCE(p.scope, '') AS scope,
+    COALESCE(p.redlines, '') AS redlines
 FROM workspaces AS w
-JOIN workspace_profiles AS p ON p.workspace_id = w.workspace_id
+LEFT JOIN workspace_profiles AS p ON p.workspace_id = w.workspace_id
 WHERE w.workspace_id = $1
 `
 
@@ -128,12 +86,12 @@ SELECT
     w.status,
     w.created_at,
     w.updated_at,
-    p.objective,
-    p.audience,
-    p.scope,
-    p.redlines
+    COALESCE(p.objective, '') AS objective,
+    COALESCE(p.audience, '') AS audience,
+    COALESCE(p.scope, '') AS scope,
+    COALESCE(p.redlines, '') AS redlines
 FROM workspaces AS w
-JOIN workspace_profiles AS p ON p.workspace_id = w.workspace_id
+LEFT JOIN workspace_profiles AS p ON p.workspace_id = w.workspace_id
 WHERE ($3::TEXT IS NULL OR w.status = $3::TEXT)
 ORDER BY w.created_at DESC, w.id DESC
 LIMIT $1 OFFSET $2
@@ -234,20 +192,37 @@ func (q *Queries) UpdateWorkspaceStatus(ctx context.Context, arg UpdateWorkspace
 	return item, err
 }
 
-const updateWorkspaceProfile = `-- name: UpdateWorkspaceProfile :one
-UPDATE workspace_profiles
+const upsertWorkspaceProfile = `-- name: UpsertWorkspaceProfile :one
+INSERT INTO workspace_profiles (
+    workspace_id,
+    objective,
+    audience,
+    scope,
+    redlines,
+    created_at,
+    updated_at
+) VALUES (
+    $1,
+    COALESCE($4::TEXT, ''),
+    COALESCE($5::TEXT, ''),
+    COALESCE($6::TEXT, ''),
+    COALESCE($7::TEXT, ''),
+    $2,
+    $3
+)
+ON CONFLICT (workspace_id) DO UPDATE
 SET
-    objective  = COALESCE($3::TEXT, objective),
-    audience   = COALESCE($4::TEXT, audience),
-    scope      = COALESCE($5::TEXT, scope),
-    redlines   = COALESCE($6::TEXT, redlines),
-    updated_at = $2
-WHERE workspace_id = $1
+    objective = COALESCE($4::TEXT, workspace_profiles.objective),
+    audience = COALESCE($5::TEXT, workspace_profiles.audience),
+    scope = COALESCE($6::TEXT, workspace_profiles.scope),
+    redlines = COALESCE($7::TEXT, workspace_profiles.redlines),
+    updated_at = $3
 RETURNING workspace_id, objective, audience, scope, redlines, created_at, updated_at
 `
 
-type UpdateWorkspaceProfileParams struct {
+type UpsertWorkspaceProfileParams struct {
 	WorkspaceID string
+	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	Objective   pgtype.Text
 	Audience    pgtype.Text
@@ -255,7 +230,7 @@ type UpdateWorkspaceProfileParams struct {
 	Redlines    pgtype.Text
 }
 
-type UpdateWorkspaceProfileRow struct {
+type UpsertWorkspaceProfileRow struct {
 	WorkspaceID string
 	Objective   string
 	Audience    string
@@ -265,9 +240,9 @@ type UpdateWorkspaceProfileRow struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
-func (q *Queries) UpdateWorkspaceProfile(ctx context.Context, arg UpdateWorkspaceProfileParams) (UpdateWorkspaceProfileRow, error) {
-	row := q.db.QueryRow(ctx, updateWorkspaceProfile, arg.WorkspaceID, arg.UpdatedAt, arg.Objective, arg.Audience, arg.Scope, arg.Redlines)
-	var item UpdateWorkspaceProfileRow
+func (q *Queries) UpsertWorkspaceProfile(ctx context.Context, arg UpsertWorkspaceProfileParams) (UpsertWorkspaceProfileRow, error) {
+	row := q.db.QueryRow(ctx, upsertWorkspaceProfile, arg.WorkspaceID, arg.CreatedAt, arg.UpdatedAt, arg.Objective, arg.Audience, arg.Scope, arg.Redlines)
+	var item UpsertWorkspaceProfileRow
 	err := row.Scan(&item.WorkspaceID, &item.Objective, &item.Audience, &item.Scope, &item.Redlines, &item.CreatedAt, &item.UpdatedAt)
 	return item, err
 }

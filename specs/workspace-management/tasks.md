@@ -12,7 +12,7 @@
 - [x] **T3. 空间业务模块 (`backend/modules/workspace`)**
   - `internal/model/`：`workspace.go`、`profile.go`、`status.go`、`errors.go`
   - `internal/service/`：`ports.go`、`id.go`、`service.go`、`service_test.go`
-  - `internal/repo/`：`sqlcgen/`、`repo.go`（双表事务写入 + JOIN 拼装单实体）、`cache.go`
+  - `internal/repo/`：`sqlcgen/`、`repo.go`（主表创建 + 画像 UPSERT 事务 + LEFT JOIN 拼装单实体）、`cache.go`
   - `api/`：对外公开能力接口、视图类型、错误与工厂入口
 
 - [x] **T4. 应用层 (`backend/app`) 与集成测试 (`backend/tests`)**

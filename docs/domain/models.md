@@ -62,7 +62,7 @@ stateDiagram-v2
 
 ## 空间生命周期
 
-- 创建 `Workspace` 时以 `active` 状态与空 `Profile` 原子落库。
+- 创建 `Workspace` 时仅写入状态为 `active` 的主表行，返回空 `Profile`。读取时缺少画像行也返回空 `Profile`。
 - 归档将 `active` 转为 `archived`，恢复将 `archived` 转为 `active`。重复归档或恢复为幂等操作。
 - `archived` 空间仍可查询。改名和画像修改必须在同一事务内读取并校验当前状态。
-- `Profile` 的局部更新只修改显式传入的字段，空字符串用于清空字段。
+- `Profile` 的局部更新只修改显式传入的字段，空字符串用于清空字段。首次发生内容变化时创建画像行，与主表时间戳在同一事务内写入。

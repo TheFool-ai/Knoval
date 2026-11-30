@@ -17,7 +17,7 @@ backend/
 │       └── internal/            # 外部绝对禁止 import
 │           ├── model/           # 领域实体文件夹（workspace.go, profile.go, status.go, errors.go）
 │           ├── service/         # 领域服务层（纯业务规则、ID 生成、缓存编排；禁止引 DB/Redis/HTTP 驱动）
-│           └── repo/            # 模块内独立仓储层（PG 双表事务/JOIN <-> model.Workspace + sqlcgen/ + Redis 缓存适配）
+│           └── repo/            # 模块内独立仓储层（PG 事务/LEFT JOIN <-> model.Workspace + sqlcgen/ + Redis 缓存适配）
 │
 ├── infra/                       # 3. 纯技术底座层（无业务概念）
 │   ├── go.mod
@@ -36,5 +36,7 @@ backend/
 4. **未来可拆原则**：禁止跨模块直接 SQL JOIN 其他模块的表；`app/main.go` 预留 `mode` 启动开关，默认单体运行，后续按需拆分进程。
 
 ## 3. 数据库契约（`contracts/sql/` + 模块内 `queries.sql` + `sqlc`）
-- `contracts/sql/001_create_workspaces.sql`（`goose` Up/Down）：`workspaces` + `workspace_profiles`（1:1 外键）。
+- `contracts/sql/001_create_workspaces.sql`（`goose` Up/Down）：`workspaces` + `workspace_profiles`（每个空间至多一条画像行，由唯一外键约束）。
 - `backend/modules/workspace/internal/repo/queries.sql` + `sqlc.yaml`：模块内 SQL 查询文件，输出至 `backend/modules/workspace/internal/repo/sqlcgen`。
+- 创建空间只写入 `workspaces`。列表和详情使用 `LEFT JOIN` 与 `COALESCE` 组装聚合。
+- 画像首次发生内容变化时使用 `UPSERT` 创建 `workspace_profiles` 行。冲突更新保留未变更字段，并在同一事务更新 `workspaces.updated_at`。

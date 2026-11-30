@@ -18,7 +18,7 @@
 
 | 能力 ID | 能力名称 | 状态 | 对外路由 / 门面 | 依赖能力 |
 |---|---|---|---|---|
-| `CAP-WS-01` | 创建空间并同事务初始化空白画像 | 🟢 implemented | `POST /api/v1/workspaces`<br>`api.Service.Create` | `CAP-INFRA-DB` |
+| `CAP-WS-01` | 创建空间（仅写入主表，画像按需懒创建） | 🟢 implemented | `POST /api/v1/workspaces`<br>`api.Service.Create` | `CAP-INFRA-DB` |
 | `CAP-WS-02` | 查询空间详情与列表（默认过滤 active、支持 status=all/archived） | 🟢 implemented | `GET /api/v1/workspaces`<br>`GET /api/v1/workspaces/:workspace_id`<br>`api.Service.List`<br>`api.Service.Get` | `CAP-WS-01`, `CAP-INFRA-CACHE` |
 | `CAP-WS-03` | 空间重命名、归档只读保护与取消归档恢复 | 🟢 implemented | `PATCH /api/v1/workspaces/:workspace_id`<br>`POST /api/v1/workspaces/:workspace_id/archive`<br>`POST /api/v1/workspaces/:workspace_id/restore`<br>`api.Service.Rename`<br>`api.Service.Archive`<br>`api.Service.Restore` | `CAP-WS-01`, `CAP-INFRA-CACHE` |
 
@@ -114,7 +114,7 @@
 
 ```mermaid
 flowchart LR
-    CAP_WS_01["CAP-WS-01: 创建空间并同事务初始化空白画像"]
+    CAP_WS_01["CAP-WS-01: 创建空间（仅写入主表，画像按需懒创建）"]
     CAP_WS_01 --> CAP_INFRA_DB
     CAP_WS_02["CAP-WS-02: 查询空间详情与列表（默认过滤 active、支持 status=all/archived）"]
     CAP_WS_02 --> CAP_WS_01

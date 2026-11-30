@@ -18,7 +18,7 @@ domains:
         name: 空间生命周期管理
         capabilities:
           - id: CAP-WS-01
-            name: 创建空间并同事务初始化空白画像
+            name: 创建空间（仅写入主表，画像按需懒创建）
             phase: phase-1
             status: implemented
             spec: specs/workspace-management/spec.md
@@ -28,7 +28,6 @@ domains:
               - "api.Service.Create"
             tables:
               - workspaces
-              - workspace_profiles
             code_paths:
               - backend/modules/workspace/api/workspace.go
               - backend/modules/workspace/internal/service/service.go

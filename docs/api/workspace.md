@@ -33,11 +33,11 @@ flowchart TD
 
 ---
 
-## 2. `POST /api/v1/workspaces`（创建空间并初始化空白画像）
+## 2. `POST /api/v1/workspaces`（创建空间）
 
 - **能力节点**：`CAP-WS-01`
 - **代码入口**：`backend/app/http/workspace_handler.go` → `modules/workspace`
-- **关键不变量**：只需传 `name`；在同一 PostgreSQL 事务内同时写入 `workspaces` 和空 `workspace_profiles`（失败整体回滚，无孤儿记录）。
+- **关键不变量**：只需传 `name`；仅向 `workspaces` 插入一行，返回含空 `Profile` 的聚合实体。
 
 ```mermaid
 flowchart TD
@@ -52,9 +52,8 @@ flowchart TD
     D -->|"通过"| E["TimeOrderedIDs.NewID 生成 ws_ 前缀唯一 ID"]
     E --> F["repo.Create: TxManager.WithinTx 开启本地事务"]
     F --> G["INSERT workspaces (status=active)"]
-    G --> H["INSERT workspace_profiles (4 槽位默认空字符串)"]
-    H -->|"任一步失败"| RB["事务回滚 -> 500 Internal Server Error"]
-    H -->|"全部成功"| CM["事务提交 -> 组装聚合根 model.Workspace"]
+    G -->|"写入失败"| E500["事务回滚 -> 500 Internal Server Error"]
+    G -->|"写入成功"| CM["事务提交 -> 返回聚合根 model.Workspace (空 Profile)"]
     CM --> OK["写 Location Header, 返回 201 Created + workspaceResponse"]
 ```
 
@@ -67,7 +66,7 @@ flowchart TD
   - `status` 省略或为空默认 `active`；支持 `active` / `archived` / `all`（其余 `400`）。
   - `limit` 省略默认 `20`，允许 `1..500`（`<=0`、空值或 `>500` 返回 `400`）。
   - `offset` 省略默认 `0`，须为非负 int32（空值、负数或格式错误返回 `400`）。
-  - 列表直连 PostgreSQL（不走详情缓存）。
+  - 列表直连 PostgreSQL（不走详情缓存），使用 `LEFT JOIN`，缺少画像行时返回空 `Profile`。
 
 ```mermaid
 flowchart TD
@@ -78,7 +77,7 @@ flowchart TD
     V -->|"通过"| D["应用分页默认值, 空 status 取 active, all 禁用过滤"]
     D --> F["orchestrator -> api.Service.List -> service.List"]
     F --> G["service 二次兜底校验 limit <= 500 与 status 合法性"]
-    G --> H["repo.List: JOIN workspaces + workspace_profiles (ORDER BY created_at DESC)"]
+    G --> H["repo.List: workspaces LEFT JOIN workspace_profiles (ORDER BY created_at DESC)"]
     H --> OK["转 []workspaceResponse, 返回 200 OK"]
 ```
 
@@ -87,7 +86,7 @@ flowchart TD
 ## 4. `GET /api/v1/workspaces/:workspace_id`（空间详情）
 
 - **能力节点**：`CAP-WS-02`
-- **关键规则**：详情走 Cache-Aside（Key: `workspace:{workspace_id}`）；未命中时查 PG 双表 JOIN 组装聚合实体并回填缓存。
+- **关键规则**：详情走 Cache-Aside（Key: `workspace:{workspace_id}`）；未命中时使用 `LEFT JOIN` 组装聚合实体并回填缓存，缺少画像行时返回空 `Profile`。
 
 ```mermaid
 flowchart TD
@@ -96,7 +95,7 @@ flowchart TD
     C -->|"命中且 JSON 合法"| HIT["直接返回 model.Workspace"]
     C -->|"未命中或缓存异常"| D["repo.Load: 开启短事务 + SELECT FOR SHARE"]
     D -->|"pgx.ErrNoRows"| E404["404 ErrNotFound"]
-    D -->|"存在"| E["JOIN workspaces + workspace_profiles 还原聚合根"]
+    D -->|"存在"| E["workspaces LEFT JOIN workspace_profiles 还原聚合根"]
     E --> F["onRead 回调: Redis SetNX 回填缓存 (1s 超时, 失败仅告警)"]
     F --> OK["转 workspaceResponse, 返回 200 OK"]
     HIT --> OK
@@ -134,7 +133,7 @@ flowchart TD
 ## 6. `PATCH /api/v1/workspaces/:workspace_id/profile`（自生长场景画像局部更新）
 
 - **能力节点**：`CAP-WS-04`
-- **关键规则**：4 个槽位（`objective`/`audience`/`scope`/`redlines`）均为指针字段，只更新传入的槽位，未传字段保持原值；已归档空间返回 `409`；同时更新 `workspaces.updated_at`。
+- **关键规则**：4 个槽位（`objective`/`audience`/`scope`/`redlines`）均为指针字段，首次发生内容变化时使用 `UPSERT` 创建画像行，未传字段默认为空字符串。后续更新保留未传字段的原值。已归档空间返回 `409`。画像写入与 `workspaces.updated_at` 更新在同一事务提交。
 
 ```mermaid
 flowchart TD
@@ -149,9 +148,11 @@ flowchart TD
     E -->|"否"| F["model.Profile.Apply(patch): 仅覆写非 nil 槽位"]
     F --> G{"内容有实质变化?"}
     G -->|"无变化"| NOOP["直接提交返回当前聚合根"]
-    G -->|"有变化"| H["UPDATE workspace_profiles (COALESCE 局部更新)"]
-    H --> I["TouchWorkspaceUpdatedAt 同步主表 updated_at"]
-    I --> J["事务提交 Commit"]
+    G -->|"有变化"| H["TouchWorkspaceUpdatedAt 更新主表 updated_at"]
+    H -->|"成功"| I["UPSERT workspace_profiles (COALESCE 局部更新)"]
+    H -->|"失败"| RB["事务回滚 -> 500 Internal Server Error"]
+    I -->|"失败"| RB
+    I -->|"成功"| J["事务提交 Commit"]
     J --> K["AfterCommit: Delete 缓存 workspace:{id}"]
     K --> OK["返回 200 OK + 最新 workspaceResponse"]
     NOOP --> K

@@ -5,8 +5,8 @@
 落地 Knova 的第一个业务模块——**空间管理（Workspace Management）**，并同步建立清晰的分层架构与最小可运行基础设施底座（Docker Compose + PostgreSQL 16 + Redis 7 + Gin HTTP 入口）。
 
 ### 核心设计原则
-- **领域实体与底层存储分离**：业务视角只有一个完整聚合实体 `Workspace`（内嵌自生长场景画像 `Profile`）；底层 PostgreSQL 物理拆分为 `workspaces` 与 `workspace_profiles` 两张 1:1 表，并持有仅内部使用的自增主键 `id`（不向业务层和 API 泄漏）。
-- **零表单门槛、画像自生长**：创建空间时仅需提供 `name`；系统在同事务中自动初始化一条空的 `workspace_profiles`（`objective`/`audience`/`scope`/`redlines` 均默认 `""`），后续由人或 Agent 局部更新逐步生长。
+- **领域实体与底层存储分离**：业务视角只有一个完整聚合实体 `Workspace`（内嵌自生长场景画像 `Profile`）；底层 PostgreSQL 物理拆分为 `workspaces` 与 `workspace_profiles` 两张 1:0..1 表，并持有仅内部使用的自增主键 `id`（不向业务层和 API 泄漏）。
+- **零表单门槛、画像自生长**：创建空间时仅需提供 `name`；仅写入 `workspaces`。列表和详情通过 `LEFT JOIN` 返回完整聚合，缺少画像行时四个字段均为空字符串。
 - **空间无整体版本**：`Workspace` 不维护全局版本号；允许重名与重命名。
 
 ### 非目标（本期不做）
@@ -31,11 +31,11 @@ Workspace (Aggregate Root)
 ```
 
 ## 3. 业务规则与不变量
-1. 创建空间只需 `name`（必填，去首尾空白后不能为空且不超过 128 字符），默认 `status = active`，同事务创建空的 `workspace_profiles`。
+1. 创建空间只需 `name`（必填，去首尾空白后不能为空且不超过 128 字符），默认 `status = active`，返回空 `Profile`。
 2. 允许空间重名与重命名。
 3. 归档（`archive`）为幂等或明确状态流转（`active` → `archived`）；**已归档空间为只读**，禁止修改名称或修改画像（返回 `ErrWorkspaceArchived` → HTTP 409）。
 4. 支持取消归档恢复（`restore`：`archived` → `active`）。
-5. 局部更新画像（`PATCH /profile`）支持只传 4 个字段的任意子集（指针/Optional 语义），未传字段保持原值不变。
+5. 局部更新画像（`PATCH /profile`）支持只传 4 个字段的任意子集（指针/Optional 语义），首次发生内容变化时通过 `UPSERT` 创建画像行，未传字段默认为空字符串；后续更新保留未传字段的原值。画像写入与主表时间戳更新在同一事务提交。
 6. 详情查询支持单级 Redis 缓存（Key: `workspace:{workspace_id}`）；所有写操作（改名、改画像、归档、恢复）成功后失效对应缓存 Key；列表查询直连 DB 不缓存。
 
 ## 4. 对外 HTTP API（v1）

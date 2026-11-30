@@ -32,25 +32,16 @@ func (r *Repository) queries(ctx context.Context) *sqlcgen.Queries {
 func (r *Repository) Create(ctx context.Context, w model.Workspace) (model.Workspace, error) {
 	var created model.Workspace
 	err := r.txs.WithinTx(ctx, func(ctx context.Context) error {
-		q := r.queries(ctx)
-		master, err := q.InsertWorkspace(ctx, sqlcgen.InsertWorkspaceParams{
+		row, err := r.queries(ctx).InsertWorkspace(ctx, sqlcgen.InsertWorkspaceParams{
 			WorkspaceID: w.WorkspaceID, Name: w.Name, Status: string(w.Status),
 			CreatedAt: timestamp(w.CreatedAt), UpdatedAt: timestamp(w.UpdatedAt),
 		})
 		if err != nil {
 			return fmt.Errorf("insert workspace: %w", err)
 		}
-		profile, err := q.InsertWorkspaceProfile(ctx, sqlcgen.InsertWorkspaceProfileParams{
-			WorkspaceID: master.WorkspaceID, Objective: w.Objective, Audience: w.Audience,
-			Scope: w.Scope, Redlines: w.Redlines, CreatedAt: master.CreatedAt, UpdatedAt: master.UpdatedAt,
-		})
-		if err != nil {
-			return fmt.Errorf("insert workspace profile: %w", err)
-		}
 		created = aggregate(sqlcgen.GetWorkspaceWithProfileRow{
-			WorkspaceID: master.WorkspaceID, Name: master.Name, Status: master.Status,
-			CreatedAt: master.CreatedAt, UpdatedAt: master.UpdatedAt, Objective: profile.Objective,
-			Audience: profile.Audience, Scope: profile.Scope, Redlines: profile.Redlines,
+			WorkspaceID: row.WorkspaceID, Name: row.Name, Status: row.Status,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 		return nil
 	})
@@ -163,19 +154,19 @@ func persistChanges(ctx context.Context, q *sqlcgen.Queries, current, updated mo
 		}
 	}
 	if updated.Profile != current.Profile {
-		if _, err := q.UpdateWorkspaceProfile(ctx, sqlcgen.UpdateWorkspaceProfileParams{
+		if err := q.TouchWorkspaceUpdatedAt(ctx, sqlcgen.TouchWorkspaceUpdatedAtParams{
 			WorkspaceID: id, UpdatedAt: at,
+		}); err != nil {
+			return fmt.Errorf("touch workspace: %w", err)
+		}
+		if _, err := q.UpsertWorkspaceProfile(ctx, sqlcgen.UpsertWorkspaceProfileParams{
+			WorkspaceID: id, CreatedAt: at, UpdatedAt: at,
 			Objective: changedText(current.Objective, updated.Objective),
 			Audience: changedText(current.Audience, updated.Audience),
 			Scope: changedText(current.Scope, updated.Scope),
 			Redlines: changedText(current.Redlines, updated.Redlines),
 		}); err != nil {
-			return fmt.Errorf("update workspace profile: %w", err)
-		}
-		if err := q.TouchWorkspaceUpdatedAt(ctx, sqlcgen.TouchWorkspaceUpdatedAtParams{
-			WorkspaceID: id, UpdatedAt: at,
-		}); err != nil {
-			return fmt.Errorf("touch workspace: %w", err)
+			return fmt.Errorf("upsert workspace profile: %w", err)
 		}
 	}
 	return nil

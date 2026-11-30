@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 空间 | `Workspace` | `workspace` | 按领域目标划定的知识编译边界。无整体版本号，当前状态由各产物已发布版本集合构成。 |
 | 空间状态 | `Status` | `workspace` | `active` 表示可修改名称与画像，`archived` 表示只读，可恢复为 `active`。 |
-| 空间画像 | `Profile` | `workspace` | 空间聚合内的值对象，包含目标、受众、范围与红线四个 Markdown 字段，创建时均为空，可独立更新。 |
+| 空间画像 | `Profile` | `workspace` | 空间聚合内的值对象，包含目标、受众、范围与红线四个 Markdown 字段，创建时均为空，首次发生内容变化时才写入画像行。 |
 | 领域边界 | `Boundary` | `workspace` | 空间的纳入范围、排除范围与红线规则定义。 |
 | 样例问题 | `SampleQuestion` | `workspace` | 用户提供的典型业务问题，用于生成场景画像；预留升级为评测用例的能力。 |
 | 场景画像 | `ScenarioProfile` | `workspace` | 基于目标、文档特征与样例问题编译生成的结构化画像，决定要产出哪些形态及策略。 |
