@@ -1,39 +1,10 @@
 # 对外 API 流程图手册：Workspace（空间管理）
 
-> 本文件覆盖 `backend/app/http/router.go` 中已注册的全部对外 HTTP 接口。每个接口均展示从 `app/http` → `app/orchestrator` → `modules/workspace/api` → `internal/service` → `internal/repo` → `PostgreSQL / Redis` 的完整链路、错误分支与事务/缓存边界，便于每次变更 Review。
+> 本文件仅覆盖 **Workspace 空间域**的 7 个对外 HTTP 接口。全局 HTTP 中间件链路、通用绑定校验规范与 `/healthz` 系统接口见 [system.md](./system.md)。
 
 ---
 
-## 0. 全局 HTTP 中间件链路（所有接口前置）
-
-```mermaid
-flowchart TD
-    REQ["HTTP 请求进入 Gin Router"] --> RID["requestID 中间件: 校验或生成 X-Request-ID"]
-    RID --> TRACE["traceContext 中间件: 解析 Traceparent 注入 Context"]
-    TRACE --> LOG["requestLogging 中间件: 记录耗时与状态码"]
-    LOG --> REC["recovery 中间件: 捕获 panic 返回 500"]
-    REC --> ROUTE["分发到具体 Handler"]
-```
-
-请求 DTO 的解析与 `validator/v10` 标签校验由 `app/http` 的绑定助手处理。输入无效时统一返回 `400` 和 `{"error":"..."}`，JSON 请求体超过 1 MiB 时返回 `413`。领域服务继续执行名称规范化、归档编辑限制等业务规则。
-
----
-
-## 1. `GET /healthz`（健康检查）
-
-- **能力节点**：`CAP-INFRA-RUNTIME`
-- **代码入口**：`backend/app/http/router.go`
-- **响应**：`200 OK` (`{"status": "ok"}`)
-
-```mermaid
-flowchart TD
-    A["GET /healthz"] --> B["router.go 匿名 Handler"]
-    B --> C["返回 200 OK: status=ok"]
-```
-
----
-
-## 2. `POST /api/v1/workspaces`（创建空间）
+## 1. `POST /api/v1/workspaces`（创建空间）
 
 - **能力节点**：`CAP-WS-01`
 - **代码入口**：`backend/app/http/workspace_handler.go` → `modules/workspace`
@@ -59,7 +30,7 @@ flowchart TD
 
 ---
 
-## 3. `GET /api/v1/workspaces`（空间列表）
+## 2. `GET /api/v1/workspaces`（空间列表）
 
 - **能力节点**：`CAP-WS-02`
 - **关键规则**：
@@ -83,7 +54,7 @@ flowchart TD
 
 ---
 
-## 4. `GET /api/v1/workspaces/:workspace_id`（空间详情）
+## 3. `GET /api/v1/workspaces/:workspace_id`（空间详情）
 
 - **能力节点**：`CAP-WS-02`
 - **关键规则**：详情走 Cache-Aside（Key: `workspace:{workspace_id}`）；未命中时使用 `LEFT JOIN` 组装聚合实体并回填缓存，缺少画像行时返回空 `Profile`。
@@ -103,7 +74,7 @@ flowchart TD
 
 ---
 
-## 5. `PATCH /api/v1/workspaces/:workspace_id`（空间重命名）
+## 4. `PATCH /api/v1/workspaces/:workspace_id`（空间重命名）
 
 - **能力节点**：`CAP-WS-03`
 - **关键规则**：允许重名/重命名；**已归档空间禁止修改（`409`）**；事务提交后通过 `AfterCommit` 异步安全失效缓存。
@@ -130,7 +101,7 @@ flowchart TD
 
 ---
 
-## 6. `PATCH /api/v1/workspaces/:workspace_id/profile`（自生长场景画像局部更新）
+## 5. `PATCH /api/v1/workspaces/:workspace_id/profile`（自生长场景画像局部更新）
 
 - **能力节点**：`CAP-WS-04`
 - **关键规则**：4 个槽位（`objective`/`audience`/`scope`/`redlines`）均为指针字段，首次发生内容变化时使用 `UPSERT` 创建画像行，未传字段默认为空字符串。后续更新保留未传字段的原值。已归档空间返回 `409`。画像写入与 `workspaces.updated_at` 更新在同一事务提交。
@@ -160,7 +131,7 @@ flowchart TD
 
 ---
 
-## 7. `POST /api/v1/workspaces/:workspace_id/archive`（空间归档）
+## 6. `POST /api/v1/workspaces/:workspace_id/archive`（空间归档）
 
 - **能力节点**：`CAP-WS-03`
 - **关键规则**：软删除语义（`status` 置为 `archived`，保留全部历史与画像）；幂等操作；提交后失效缓存。
@@ -180,7 +151,7 @@ flowchart TD
 
 ---
 
-## 8. `POST /api/v1/workspaces/:workspace_id/restore`（恢复归档空间）
+## 7. `POST /api/v1/workspaces/:workspace_id/restore`（恢复归档空间）
 
 - **能力节点**：`CAP-WS-03`
 - **关键规则**：将 `status` 恢复为 `active`，重新开放名称和画像修改；幂等操作；提交后失效缓存。
