@@ -15,14 +15,15 @@ specs/
 
 ## 编写要求
 
+> **核心对齐原则：自上而下 + 多图少字（Top-Down & Diagram-First）**
+> 所有技术方案必须按 **「产品能力树 → 对外 API 流程图 → 领域模型与状态机 → 数据表与模块落点」** 自上而下对齐，优先用 **Mermaid 图（流程图、时序图、状态图、ER 图）+ 精炼表格** 表达，避免大段纯文字堆砌。
+
 1. **`spec.md`（What & Why）**：
-   - 明确关联的 `Workspace` / `Artifact` / `ChangeSet` 不变量。
-   - 列出涉及的红线、意图约束及 `ConfirmMode` 影响。
-   - 给出可量化的验收标准（Acceptance Criteria）。
+   - 先用图表明确关联的能力树节点、核心业务流程与边界条件。
+   - 明确关联的 `Workspace` / `Artifact` / `ChangeSet` 不变量及验收标准。
 2. **`plan.md`（How）**：
-   - 显式声明依赖边界是否符合 `AGENTS.md` 中的模块红线。
-   - 若涉及数据库表结构变更，需同步规划 `contracts/sql/` 迁移脚本。
-   - 若涉及物化或指标变化，需同步更新 `ops/observability.md` 与相关 Runbook。
+   - 先给分层交互图与每个对外 API 的 Mermaid 流程图（同步落盘到 `docs/api/`）。
+   - 显式声明依赖边界是否符合 `AGENTS.md` 模块红线，列出 DDL/索引与指标变更。
 3. **`tasks.md`（Execution）**：
    - 每个任务应能独立提交并通过 `make check-arch && make test`。
    - 跨模块集成场景必须明确列出 `backend/tests` 集成测试用例。

@@ -39,6 +39,7 @@ Every business module exposes its public facade under `api/` and hides `model/`,
 
 ## 4. Change Discipline & Post-Change Architecture Review
 - New features or schema/contract changes MUST start with a spec under `specs/<feature>/` (`spec.md`, `plan.md`, `tasks.md`).
+- **Top-Down & Diagram-First Design**: Align technical designs top-down (Capability Tree -> API Flow -> Domain Model -> Storage/Code) and communicate primarily with Mermaid diagrams & tables instead of walls of prose.
 - Update `docs/domain/glossary.md`, `docs/domain/models.md`, and `docs/domain/capabilities.yaml` (then run `make sync-capabilities`) on any domain, route, or table change.
 - **Mandatory Post-Change Architecture Review**: Before every push/PR, verify: (1) single-module ownership of concepts & tables, (2) clean `api/` facade with zero leaked DB IDs or third-party drivers, (3) cross-module orchestration lives in `app/orchestrator` or `compile`, (4) cache invalidation aligns with transaction commit, (5) `bash scripts/check-arch.sh` passes.
 - Cross-module tests go exclusively in `backend/tests` with `//go:build integration`.
