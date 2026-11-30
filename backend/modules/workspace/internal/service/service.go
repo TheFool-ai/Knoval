@@ -10,6 +10,11 @@ import (
 	"knova/backend/modules/workspace/internal/model"
 )
 
+const (
+	defaultListLimit = 20
+	maxListLimit     = 500
+)
+
 type Service struct {
 	repository Repository
 	cache      Cache
@@ -53,12 +58,12 @@ func (s *Service) Get(ctx context.Context, id string) (model.Workspace, error) {
 }
 
 func (s *Service) List(ctx context.Context, options ListOptions) ([]model.Workspace, error) {
-	if options.Limit < 0 || options.Offset < 0 ||
+	if options.Limit < 0 || options.Limit > maxListLimit || options.Offset < 0 ||
 		(options.Status != "" && options.Status != model.StatusActive && options.Status != model.StatusArchived) {
 		return nil, model.ErrInvalidList
 	}
 	if options.Limit == 0 {
-		options.Limit = 20
+		options.Limit = defaultListLimit
 	}
 	return s.repository.List(ctx, options)
 }

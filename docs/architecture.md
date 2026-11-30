@@ -40,6 +40,10 @@ flowchart TB
 | `knova/backend/app` | 单入口装配（`main.go`）+ 对外接口层（`http/`）+ 应用编排层（`orchestrator/`） | 全部模块（仅 `api/`）+ `infra` | `modules/*/internal` |
 | `knova/backend/tests` | 跨模块集成测试（`//go:build integration`） | 全部模块（仅 `api/`）+ `infra` | `modules/*/internal` |
 
+### API 治理
+
+- **分页上限**：列表 API 的 `limit` 默认为 20，最大为 500。只有经人工明确批准并列入允许名单的端点才可超过 500。
+
 ## 4. 知识形态插件体系（`modules/compile/forms/`）
 
 版本内核不理解具体形态，仅管理不可变 `ItemRevision` 与分层 `Manifest`。新增形态只需注册 `TypeAdapter` 与 `Materializer`：

@@ -28,10 +28,14 @@ func (h workspaceHandler) create(c *gin.Context) {
 }
 
 func (h workspaceHandler) list(c *gin.Context) {
-	limit, limitErr := strconv.ParseInt(c.DefaultQuery("limit", "20"), 10, 32)
+	limitQuery, hasLimit := c.GetQuery("limit")
+	if !hasLimit {
+		limitQuery = "20"
+	}
+	limit, limitErr := strconv.ParseInt(limitQuery, 10, 32)
 	offset, offsetErr := strconv.ParseInt(c.DefaultQuery("offset", "0"), 10, 32)
 	status := api.Status(c.Query("status"))
-	if limitErr != nil || offsetErr != nil || limit <= 0 || offset < 0 {
+	if limitErr != nil || offsetErr != nil || limit <= 0 || limit > 500 || offset < 0 {
 		h.writeError(c, api.ErrInvalidList)
 		return
 	}

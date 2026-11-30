@@ -122,14 +122,38 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	if w, err = svc.Rename(ctx, id, "restored"); err != nil || w.Name != "restored" {
 		t.Fatalf("rename after restore: %+v, %v", w, err)
 	}
-	if _, err := svc.List(ctx, ListOptions{Status: model.StatusActive}); err != nil || repo.list.Limit != 20 {
-		t.Fatalf("list: %+v, %v", repo.list, err)
-	}
 	if _, err := svc.Get(ctx, "missing"); !errors.Is(err, model.ErrNotFound) {
 		t.Fatalf("missing workspace: %v", err)
 	}
 	if cache.deletes != 7 {
 		t.Fatalf("expected seven successful write invalidations, got %d", cache.deletes)
+	}
+}
+
+func TestListLimit(t *testing.T) {
+	tests := []struct {
+		name      string
+		limit     int32
+		wantLimit int32
+		wantErr   error
+	}{
+		{"default", 0, 20, nil},
+		{"maximum", 500, 500, nil},
+		{"over maximum", 501, 0, model.ErrInvalidList},
+		{"negative", -1, 0, model.ErrInvalidList},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeRepository{}
+			svc := New(repo, nil, nil)
+			_, err := svc.List(context.Background(), ListOptions{Limit: tc.limit})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got error %v, want %v", err, tc.wantErr)
+			}
+			if repo.list.Limit != tc.wantLimit {
+				t.Fatalf("got repository limit %d, want %d", repo.list.Limit, tc.wantLimit)
+			}
+		})
 	}
 }
 

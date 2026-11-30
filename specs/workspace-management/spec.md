@@ -53,6 +53,8 @@ Workspace (Aggregate Root)
 
 空间列表的 `status` 查询参数省略或为空时默认为 `active`，仅返回活跃空间。`status=archived` 仅返回归档空间，`status=all` 返回所有状态的空间。其他值返回 `400 Bad Request`。
 
+空间列表的 `limit` 查询参数省略时默认为 20，允许的整数范围为 1 到 500（含）。超出范围（包括大于 500）或无效的值返回 `400 Bad Request`。
+
 ## 5. 验收标准
 - 通过 `bash scripts/check-arch.sh` 全部模块红线校验。
 - `modules/workspace` 单元测试覆盖：创建、重命名、归档后禁止修改、恢复后可修改、画像局部更新不覆盖未传字段、缓存命中与写后失效。

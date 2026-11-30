@@ -58,7 +58,7 @@ func Load() (Config, error) {
 	v.AllowEmptyEnv(true)
 	v.AutomaticEnv()
 	defaults := map[string]any{
-		"server.addr": ":8080",
+		"server.addr": "127.0.0.1:8080",
 		"server.read_timeout": "10s",
 		"server.write_timeout": "30s",
 		"server.shutdown_timeout": "10s",

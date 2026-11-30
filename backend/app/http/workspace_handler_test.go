@@ -135,19 +135,25 @@ func TestWorkspaceRoutes(t *testing.T) {
 	}
 }
 
-func TestListWorkspacesStatus(t *testing.T) {
+func TestListWorkspacesQuery(t *testing.T) {
 	tests := []struct {
 		name       string
 		query      string
 		wantCode   int
 		wantFilter api.Status
+		wantLimit  int32
 	}{
-		{"omitted", "", http.StatusOK, api.StatusActive},
-		{"empty", "?status=", http.StatusOK, api.StatusActive},
-		{"active", "?status=active", http.StatusOK, api.StatusActive},
-		{"all", "?status=all", http.StatusOK, ""},
-		{"archived", "?status=archived", http.StatusOK, api.StatusArchived},
-		{"unknown", "?status=unknown", http.StatusBadRequest, ""},
+		{"omitted", "", http.StatusOK, api.StatusActive, 20},
+		{"empty", "?status=", http.StatusOK, api.StatusActive, 20},
+		{"active", "?status=active", http.StatusOK, api.StatusActive, 20},
+		{"all", "?status=all", http.StatusOK, "", 20},
+		{"archived", "?status=archived", http.StatusOK, api.StatusArchived, 20},
+		{"unknown", "?status=unknown", http.StatusBadRequest, "", 0},
+		{"maximum limit", "?limit=500", http.StatusOK, api.StatusActive, 500},
+		{"over maximum limit", "?limit=501", http.StatusBadRequest, "", 0},
+		{"empty limit", "?limit=", http.StatusBadRequest, "", 0},
+		{"zero limit", "?limit=0", http.StatusBadRequest, "", 0},
+		{"negative limit", "?limit=-1", http.StatusBadRequest, "", 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -167,7 +173,7 @@ func TestListWorkspacesStatus(t *testing.T) {
 				}
 				return
 			}
-			want := api.ListInput{Status: tc.wantFilter, Limit: 20}
+			want := api.ListInput{Status: tc.wantFilter, Limit: tc.wantLimit}
 			if fake.list != want {
 				t.Fatalf("got list input %+v, want %+v", fake.list, want)
 			}
