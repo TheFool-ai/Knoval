@@ -7,7 +7,13 @@ import (
 )
 
 type nameRequest struct {
-	Name string `json:"name"`
+	Name string `json:"name" binding:"required,min=1,max=128"`
+}
+
+type listWorkspacesQuery struct {
+	Status string `form:"status" binding:"omitempty,oneof=active archived all"`
+	Limit  *int32 `form:"limit" binding:"omitempty,min=1,max=500"`
+	Offset *int32 `form:"offset" binding:"omitempty,min=0"`
 }
 
 type profilePatchRequest struct {
@@ -18,12 +24,12 @@ type profilePatchRequest struct {
 }
 
 type workspaceResponse struct {
-	WorkspaceID string `json:"workspace_id"`
-	Name        string `json:"name"`
-	Status      string `json:"status"`
+	WorkspaceID string          `json:"workspace_id"`
+	Name        string          `json:"name"`
+	Status      string          `json:"status"`
 	Profile     profileResponse `json:"profile"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
 }
 
 type profileResponse struct {

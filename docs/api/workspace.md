@@ -15,6 +15,8 @@ flowchart TD
     REC --> ROUTE["分发到具体 Handler"]
 ```
 
+请求 DTO 的解析与 `validator/v10` 标签校验由 `app/http` 的绑定助手处理。输入无效时统一返回 `400` 和 `{"error":"..."}`，JSON 请求体超过 1 MiB 时返回 `413`。领域服务继续执行名称规范化、归档编辑限制等业务规则。
+
 ---
 
 ## 1. `GET /healthz`（健康检查）
@@ -39,12 +41,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["POST /api/v1/workspaces"] --> B["readJSON: 限制 1MB, 校验单 JSON 对象"]
+    A["POST /api/v1/workspaces"] --> B["bindJSON: 限制 1 MiB, 读取单个 JSON 对象"]
     B -->|"超限"| E413["413 Request Entity Too Large"]
-    B -->|"JSON 非法"| E400J["400 Bad Request"]
-    B -->|"解析成功"| C["orchestrator.Workspace -> api.Service.Create"]
+    B -->|"JSON 非法或有尾随内容"| E400["400 JSON 错误响应"]
+    B -->|"解析成功"| V["validator/v10 校验 nameRequest: name 必填且为 1..128 字符"]
+    V -->|"校验失败"| E400
+    V -->|"通过"| C["orchestrator.Workspace -> api.Service.Create"]
     C --> D["service.Create: trim 名称, 校验 1..128 字符且无 NUL"]
-    D -->|"校验失败"| E400N["400 ErrInvalidName"]
+    D -->|"名称不满足领域规则"| E400
     D -->|"通过"| E["TimeOrderedIDs.NewID 生成 ws_ 前缀唯一 ID"]
     E --> F["repo.Create: TxManager.WithinTx 开启本地事务"]
     F --> G["INSERT workspaces (status=active)"]
@@ -62,25 +66,17 @@ flowchart TD
 - **关键规则**：
   - `status` 省略或为空默认 `active`；支持 `active` / `archived` / `all`（其余 `400`）。
   - `limit` 省略默认 `20`，允许 `1..500`（`<=0`、空值或 `>500` 返回 `400`）。
+  - `offset` 省略默认 `0`，须为非负 int32（空值、负数或格式错误返回 `400`）。
   - 列表直连 PostgreSQL（不走详情缓存）。
 
 ```mermaid
 flowchart TD
-    A["GET /api/v1/workspaces"] --> B["解析 query: limit / offset / status"]
-    B --> C{"limit 省略?"}
-    C -->|"是"| C1["limit = 20"]
-    C -->|"否"| C2["解析 int32"]
-    C1 --> D{"limit in 1..500 且 offset >= 0?"}
-    C2 --> D
-    D -->|"否"| E400["400 ErrInvalidList"]
-    D -->|"是"| E{"解析 status"}
-    E -->|"空/省略"| E1["status = active"]
-    E -->|"all"| E2["status = 空字符串 (不过滤)"]
-    E -->|"active / archived"| E3["保持原值"]
-    E -->|"其他值"| E400
-    E1 --> F["orchestrator -> api.Service.List -> service.List"]
-    E2 --> F
-    E3 --> F
+    A["GET /api/v1/workspaces"] --> B["bindQuery: 将查询参数绑定到 listWorkspacesQuery"]
+    B -->|"解析失败或分页参数为空"| E400["400 JSON 错误响应"]
+    B -->|"绑定成功"| V["validator/v10 校验 status 枚举, limit 1..500, offset ≥ 0"]
+    V -->|"校验失败"| E400
+    V -->|"通过"| D["应用分页默认值, 空 status 取 active, all 禁用过滤"]
+    D --> F["orchestrator -> api.Service.List -> service.List"]
     F --> G["service 二次兜底校验 limit <= 500 与 status 合法性"]
     G --> H["repo.List: JOIN workspaces + workspace_profiles (ORDER BY created_at DESC)"]
     H --> OK["转 []workspaceResponse, 返回 200 OK"]
@@ -115,11 +111,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["PATCH /api/v1/workspaces/:workspace_id"] --> B["readJSON 解析 nameRequest"]
-    B -->|"非法/超限"| E400J["400 / 413"]
-    B -->|"成功"| C["orchestrator -> api.Service.Rename -> service.Rename"]
+    A["PATCH /api/v1/workspaces/:workspace_id"] --> B["bindJSON: 限制 1 MiB, 读取单个 JSON 对象"]
+    B -->|"超限"| E413["413 Request Entity Too Large"]
+    B -->|"JSON 非法或有尾随内容"| E400["400 JSON 错误响应"]
+    B -->|"解析成功"| V["validator/v10 校验 nameRequest: name 必填且为 1..128 字符"]
+    V -->|"校验失败"| E400
+    V -->|"通过"| C["orchestrator -> api.Service.Rename -> service.Rename"]
     C --> D["normalizeName: 校验 1..128 字符且非空/无 NUL"]
-    D -->|"失败"| E400N["400 ErrInvalidName"]
+    D -->|"名称不满足领域规则"| E400
     D -->|"通过"| E["repo.Update: WithinTx + SELECT FOR UPDATE 锁聚合根"]
     E -->|"不存在"| E404["404 ErrNotFound"]
     E -->|"存在"| F{"当前 status == archived?"}
@@ -139,9 +138,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["PATCH /api/v1/workspaces/:workspace_id/profile"] --> B["readJSON 解析 profilePatchRequest (4个 *string 槽位)"]
-    B -->|"非法/超限"| E400J["400 / 413"]
-    B -->|"成功"| C["orchestrator -> api.Service.UpdateProfile -> service.UpdateProfile"]
+    A["PATCH /api/v1/workspaces/:workspace_id/profile"] --> B["bindJSON: 限制 1 MiB, 绑定单个 JSON 对象至 profilePatchRequest"]
+    B -->|"超限"| E413["413 Request Entity Too Large"]
+    B -->|"JSON 非法、字段类型不符或有尾随内容"| E400["400 JSON 错误响应"]
+    B -->|"绑定成功（4 个可选字符串槽位）"| C["orchestrator -> api.Service.UpdateProfile -> service.UpdateProfile"]
     C --> D["repo.Update: WithinTx + SELECT FOR UPDATE 锁聚合根"]
     D -->|"不存在"| E404["404 ErrNotFound"]
     D -->|"存在"| E{"当前 status == archived?"}

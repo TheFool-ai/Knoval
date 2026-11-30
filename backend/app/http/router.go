@@ -17,6 +17,7 @@ import (
 
 func NewRouter(workspaces api.Service, logger *slog.Logger) *gin.Engine {
 	router := gin.New()
+	// Establish request context before logging and capture recovered statuses in the request log.
 	router.Use(requestID, traceContext, requestLogging(logger), recovery(logger))
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})

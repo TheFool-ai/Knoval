@@ -7,7 +7,7 @@ backend/
 ├── app/                         # 1. 应用层（单入口单体，默认 mode=all，后续可按 mode=api|worker 拆容器）
 │   ├── go.mod
 │   ├── main.go                  # 唯一启动入口、配置加载、依赖装配与优雅关停
-│   ├── http/                    # 对外 HTTP 接口层（Gin 路由、中间件、独立 DTO、Handler、错误码映射）
+│   ├── http/                    # 对外 HTTP 接口层（Gin 路由、中间件、独立 DTO 与 validator/v10 绑定校验、Handler、错误码映射）
 │   └── orchestrator/            # 应用编排层（编排各 modules/*/api，承接单模块与跨模块业务流程）
 │
 ├── modules/

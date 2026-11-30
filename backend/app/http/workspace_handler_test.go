@@ -23,9 +23,11 @@ type fakeWorkspaces struct {
 	trace      logging.TraceContext
 	err        error
 	panicOnGet bool
+	nameCalls  int
 }
 
 func (f *fakeWorkspaces) Create(ctx context.Context, input api.CreateInput) (api.Workspace, error) {
+	f.nameCalls++
 	f.create, f.trace = input, logging.TraceFromContext(ctx)
 	return f.w, f.err
 }
@@ -43,6 +45,7 @@ func (f *fakeWorkspaces) List(_ context.Context, input api.ListInput) ([]api.Wor
 }
 
 func (f *fakeWorkspaces) Rename(_ context.Context, id, name string) (api.Workspace, error) {
+	f.nameCalls++
 	w := f.w
 	w.WorkspaceID, w.Name = id, name
 	return w, f.err
@@ -81,9 +84,9 @@ func TestWorkspaceRoutes(t *testing.T) {
 	}
 	tests := []struct {
 		name, method, path, body string
-		status int
-		err error
-		want string
+		status                   int
+		err                      error
+		want                     string
 	}{
 		{"health", http.MethodGet, "/healthz", "", 200, nil, `"status":"ok"`},
 		{"create", http.MethodPost, base, `{"name":"Test"}`, 201, nil, `"workspace_id":"ws_test"`},
@@ -154,6 +157,14 @@ func TestListWorkspacesQuery(t *testing.T) {
 		{"empty limit", "?limit=", http.StatusBadRequest, "", 0},
 		{"zero limit", "?limit=0", http.StatusBadRequest, "", 0},
 		{"negative limit", "?limit=-1", http.StatusBadRequest, "", 0},
+		{"minimum limit", "?limit=1", http.StatusOK, api.StatusActive, 1},
+		{"malformed limit", "?limit=no", http.StatusBadRequest, "", 0},
+		{"overflowing limit", "?limit=2147483648", http.StatusBadRequest, "", 0},
+		{"empty offset", "?offset=", http.StatusBadRequest, "", 0},
+		{"zero offset", "?offset=0", http.StatusOK, api.StatusActive, 20},
+		{"negative offset", "?offset=-1", http.StatusBadRequest, "", 0},
+		{"malformed offset", "?offset=no", http.StatusBadRequest, "", 0},
+		{"invalid query escape", "?offset=%xx", http.StatusBadRequest, "", 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,6 +187,63 @@ func TestListWorkspacesQuery(t *testing.T) {
 			want := api.ListInput{Status: tc.wantFilter, Limit: tc.wantLimit}
 			if fake.list != want {
 				t.Fatalf("got list input %+v, want %+v", fake.list, want)
+			}
+		})
+	}
+}
+
+func TestWorkspaceNameBinding(t *testing.T) {
+	const base = "/api/v1/workspaces"
+	for _, route := range []struct {
+		method, path string
+		success      int
+	}{
+		{http.MethodPost, base, http.StatusCreated},
+		{http.MethodPatch, base + "/ws_test", http.StatusOK},
+	} {
+		t.Run(route.method, func(t *testing.T) {
+			for _, tc := range []struct {
+				name, body string
+				status     int
+				message    string
+			}{
+				{"missing name", `{}`, 400, api.ErrInvalidName.Error()},
+				{"empty name", `{"name":""}`, 400, api.ErrInvalidName.Error()},
+				{"null name", `{"name":null}`, 400, api.ErrInvalidName.Error()},
+				{"maximum rune count", `{"name":"` + strings.Repeat("界", 128) + `"}`, route.success, ""},
+				{"excess rune count", `{"name":"` + strings.Repeat("界", 129) + `"}`, 400, api.ErrInvalidName.Error()},
+				{"malformed JSON", `{"name":`, 400, "invalid JSON request body"},
+				{"wrong field type", `{"name":123}`, 400, "invalid JSON request body"},
+				{"null body", `null`, 400, "invalid JSON request body"},
+				{"array body", `[]`, 400, "invalid JSON request body"},
+				{"trailing object", `{}{}`, 400, "invalid JSON request body"},
+				{"trailing garbage", `{"name":"ok"}!`, 400, "invalid JSON request body"},
+				{"trailing whitespace", "{\"name\":\"ok\"} \n", route.success, ""},
+				{"oversized object", `{"name":"` + strings.Repeat("a", 1<<20) + `"}`, 413, "request body too large"},
+				{"oversized trailing whitespace", `{"name":"ok"}` + strings.Repeat(" ", 1<<20), 413, "request body too large"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					fake := &fakeWorkspaces{}
+					router := NewRouter(fake, slog.New(slog.NewTextHandler(io.Discard, nil)))
+					resp := httptest.NewRecorder()
+					router.ServeHTTP(resp, httptest.NewRequest(route.method, route.path, strings.NewReader(tc.body)))
+					if resp.Code != tc.status {
+						t.Fatalf("got HTTP %d, want %d: %s", resp.Code, tc.status, resp.Body.String())
+					}
+					if tc.message == "" {
+						if fake.nameCalls != 1 {
+							t.Fatalf("got %d service calls, want 1", fake.nameCalls)
+						}
+						return
+					}
+					var body errorResponse
+					if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || body.Error != tc.message {
+						t.Fatalf("got response %s, want error %q", resp.Body.String(), tc.message)
+					}
+					if fake.nameCalls != 0 {
+						t.Fatal("invalid input reached the service")
+					}
+				})
 			}
 		})
 	}
